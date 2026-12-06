@@ -1,0 +1,57 @@
+<%- include('partials/head', { title: title }) %>
+
+<section class="hero">
+  <h1>Lost something on campus?</h1>
+  <p class="lead"><%= copy.tagline %></p>
+
+  <form class="search" action="/browse" method="get" role="search">
+    <label class="sr-only" for="q">Search found items</label>
+    <input id="q" name="q" type="search" placeholder="Black airpods, blue bottle, library…" autocomplete="off" enterkeyhint="search">
+    <button class="btn btn-primary" type="submit">Search</button>
+  </form>
+
+  <div class="actions">
+    <a class="action-card" href="/report/lost">
+      <strong>I lost something</strong>
+      <span>Post a lost report so a finder can match it.</span>
+    </a>
+    <a class="action-card" href="/report/found">
+      <strong>I found something</strong>
+      <span>Hand it in and help it get home.</span>
+    </a>
+  </div>
+  <p class="small">Sign-in uses your <strong>@<%= (typeof domains !== 'undefined' && domains[0]) || 'saiuniversity.edu.in' %></strong> mailbox. You need it to post or claim.</p>
+</section>
+
+<% if (posted) { %>
+  <p class="banner banner-ok" role="status">Saved. Your listing is live and searchable.</p>
+<% } %>
+
+<section aria-labelledby="recent-heading">
+  <div class="section-head">
+    <h2 id="recent-heading">Recently listed</h2>
+    <a class="small" href="/browse">See everything</a>
+  </div>
+
+  <% if (!items.length) { %>
+    <div class="empty">
+      <p><%= copy.emptyBoard %></p>
+      <p class="small">Handed-in items already waiting in the security drawer? Photograph and list them first — an empty board fails no matter how good the site is.</p>
+      <a class="btn btn-primary" href="/report/found">List a found item</a>
+    </div>
+  <% } else { %>
+    <div class="cards">
+      <% items.forEach(function (item) { %>
+        <%- include('partials/item-card', { item: item }) %>
+      <% }); %>
+    </div>
+  <% } %>
+</section>
+
+<section class="recovered" aria-labelledby="recovered-heading">
+  <h2 id="recovered-heading">Returned so far</h2>
+  <p class="big-number"><%= recoveredCount %></p>
+  <p class="small">items confirmed handed back to their owners at <%= deskName %>. Counted only when staff confirm the handover, never from a self-report.</p>
+</section>
+
+<%- include('partials/foot') %>

@@ -1,0 +1,104 @@
+<%- include('partials/head', { title: title }) %>
+
+<div class="ref-header">
+  <span class="ref"><%= item.ref_code %></span>
+  <span class="chip chip-<%= item.type %>"><%= item.type === 'found' ? 'Found' : 'Lost report' %></span>
+  <span class="chip chip-status-<%= item.status %>"><%= statusLabel[item.status] %></span>
+</div>
+
+<% if (done === 'approved') { %><p class="banner banner-ok" role="status">Claim approved. A handover code was issued to the claimant — ask them for it at the counter.</p><% } %>
+<% if (done === 'rejected') { %><p class="banner" role="status">Claim rejected and the claimant can see the reason. The item is back on the board if nothing else is pending.</p><% } %>
+<% if (done === 'handover') { %><p class="banner banner-ok" role="status">Handover confirmed. The item is marked recovered and counts towards the recovery rate.</p><% } %>
+<% if (error === 'code_mismatch') { %><p class="banner banner-error" role="alert">That code does not match the approved claim. Check the six characters with the claimant.</p><% } %>
+<% if (error === 'no_approved_claim') { %><p class="banner banner-error" role="alert">There is no approved claim on this item yet.</p><% } %>
+<% if (error === 'claim_not_found') { %><p class="banner banner-error" role="alert">That claim is not on this item.</p><% } %>
+<% if (error === 'claim_closed') { %><p class="banner banner-error" role="alert">That claim is already closed.</p><% } %>
+
+<h1><%= item.title %></h1>
+
+<div class="grid-2">
+  <section aria-labelledby="private-heading">
+    <h2 id="private-heading" class="h-small">Private detail — never shown to the public</h2>
+    <dl class="facts">
+      <div><dt>Verification question</dt><dd><%= item.verification_question || '—' %></dd></div>
+      <div><dt>Expected answer</dt><dd><strong><%= item.verification_answer || '—' %></strong></dd></div>
+      <div><dt>Reporter contact</dt><dd><%= item.reporter_contact || '—' %></dd></div>
+      <div><dt>Notes</dt><dd><%= item.private_notes || '—' %></dd></div>
+      <div><dt>Photo hidden</dt><dd><%= item.sensitive_hidden_photo ? 'Yes — no photo anywhere' : 'No' %></dd></div>
+      <div><dt>Category / zone</dt><dd><%= item.category %> · <%= item.zone %><% if (item.spot) { %> · <%= item.spot %><% } %></dd></div>
+      <div><dt>Event date</dt><dd><%= fmtDate(item.event_date) %></dd></div>
+      <div><dt>Expires</dt><dd><%= fmtDate(item.expires_at) %></dd></div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="photos-heading">
+    <h2 id="photos-heading" class="h-small">Photos</h2>
+    <% if (!item.photos.length) { %>
+      <p class="small">No photo.</p>
+    <% } else { %>
+      <div class="photos">
+        <% item.photos.forEach(function (p) { %>
+          <img src="/media/<%= p.file_name %>" alt="<%= p.alt_text %>" width="320" height="240" loading="lazy">
+        <% }); %>
+      </div>
+    <% } %>
+  </section>
+</div>
+
+<section aria-labelledby="claims-heading">
+  <h2 id="claims-heading">Claims (<%= claims.length %>)</h2>
+  <% if (!claims.length) { %>
+    <p class="small">No claims yet.</p>
+  <% } else { %>
+    <% claims.forEach(function (c) { %>
+      <article class="card claim-card">
+        <p class="chips">
+          <span class="chip chip-status-<%= c.status === 'rejected' ? 'expired' : c.status === 'handover_confirmed' ? 'recovered' : 'claim_pending' %>"><%= claimStatusLabel[c.status] %></span>
+          <span class="small"><%= c.ref_code %> · <%= fmtDateTime(c.created_at) %></span>
+        </p>
+        <p class="small"><%= c.claimant_email %></p>
+        <dl class="facts">
+          <div><dt>Their answer</dt><dd><strong><%= c.answer %></strong></dd></div>
+          <% if (c.extra_proof) { %><div><dt>Extra proof</dt><dd><%= c.extra_proof %></dd></div><% } %>
+          <% if (c.reason_code) { %><div><dt>Reason</dt><dd><%= reasonCodes[c.reason_code] || c.reason_code %></dd></div><% } %>
+        </dl>
+
+        <% if (c.status === 'submitted' || c.status === 'under_review') { %>
+          <form method="post" action="/staff/desk/<%= item.ref_code %>/decide" class="inline-form-stack">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input type="hidden" name="claim_ref" value="<%= c.ref_code %>">
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit" name="decision" value="approve">Approve and issue code</button>
+              <label class="sr-only" for="reason-<%= c.ref_code %>">Reason for rejecting</label>
+              <select id="reason-<%= c.ref_code %>" name="reason">
+                <% Object.keys(reasonCodes).forEach(function (key) { %>
+                  <option value="<%= key %>"><%= reasonCodes[key] %></option>
+                <% }); %>
+              </select>
+              <button class="btn btn-ghost" type="submit" name="decision" value="reject">Reject</button>
+            </div>
+          </form>
+        <% } else if (c.status === 'approved') { %>
+          <p class="small">Code issued. Confirm the handover with the code the claimant shows you.</p>
+        <% } %>
+      </article>
+    <% }); %>
+  <% } %>
+</section>
+
+<% if (approvedClaim) { %>
+  <section class="handover" aria-labelledby="confirm-heading">
+    <h2 id="confirm-heading">Confirm the handover</h2>
+    <p class="small">Approved claim <strong><%= approvedClaim.ref_code %></strong>. Enter the six-character code from the claimant's phone. Do not read it out to anyone.</p>
+    <form method="post" action="/staff/desk/<%= item.ref_code %>/handover" class="inline-form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label class="sr-only" for="code">Handover code</label>
+      <input id="code" name="code" type="text" inputmode="text" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="ABC123" required>
+      <button class="btn btn-primary" type="submit">Confirm handover</button>
+    </form>
+  </section>
+<% } %>
+
+<p class="small"><a href="/staff/desk">Back to the queue</a></p>
+
+<%- include('partials/foot') %>

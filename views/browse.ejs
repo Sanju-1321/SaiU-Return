@@ -1,0 +1,111 @@
+<%- include('partials/head', { title: title }) %>
+<%
+  const qp = new URLSearchParams();
+  if (filters.q) qp.set('q', filters.q);
+  if (filters.type) qp.set('type', filters.type);
+  if (filters.category) qp.set('category', filters.category);
+  if (filters.zone) qp.set('zone', filters.zone);
+  if (filters.from) qp.set('from', filters.from);
+  if (filters.to) qp.set('to', filters.to);
+  if (filters.sort !== 'match') qp.set('sort', filters.sort);
+  const base = qp.toString();
+%>
+
+<h1>Browse the board</h1>
+<p class="lead">Found items waiting at the desk, and lost reports from across campus.</p>
+
+<form class="filters" method="get" action="/browse">
+  <div class="field">
+    <label for="q">What are you looking for?</label>
+    <input id="q" name="q" type="search" value="<%= filters.q %>" placeholder="Black airpods, blue bottle…" autocomplete="off">
+  </div>
+  <div class="filter-row">
+    <div class="field">
+      <label for="type">Type</label>
+      <select id="type" name="type">
+        <option value="">Everything</option>
+        <option value="found" <%= filters.type === 'found' ? 'selected' : '' %>>Found items</option>
+        <option value="lost" <%= filters.type === 'lost' ? 'selected' : '' %>>Lost reports</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="category">Category</label>
+      <select id="category" name="category">
+        <option value="">Any</option>
+        <% categories.forEach(function (c) { %>
+          <option value="<%= c.value %>" <%= filters.category === c.value ? 'selected' : '' %>><%= c.label %></option>
+        <% }); %>
+      </select>
+    </div>
+  </div>
+  <div class="filter-row">
+    <div class="field">
+      <label for="zone">Zone</label>
+      <select id="zone" name="zone">
+        <option value="">Anywhere on campus</option>
+        <% zones.forEach(function (z) { %>
+          <option value="<%= z %>" <%= filters.zone === z ? 'selected' : '' %>><%= z %></option>
+        <% }); %>
+      </select>
+    </div>
+    <div class="field">
+      <label for="sort">Sort</label>
+      <select id="sort" name="sort">
+        <option value="match" <%= filters.sort === 'match' ? 'selected' : '' %>>Best match</option>
+        <option value="newest" <%= filters.sort === 'newest' ? 'selected' : '' %>>Newest first</option>
+      </select>
+    </div>
+  </div>
+  <div class="filter-row">
+    <div class="field">
+      <label for="from">Lost or found from</label>
+      <input id="from" name="from" type="date" value="<%= filters.from %>">
+    </div>
+    <div class="field">
+      <label for="to">Up to</label>
+      <input id="to" name="to" type="date" value="<%= filters.to %>">
+    </div>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Apply filters</button>
+    <% if (hasFilters) { %><a class="btn btn-ghost" href="/browse">Clear</a><% } %>
+  </div>
+</form>
+
+<p class="result-count" role="status">
+  <%= total %> <%= total === 1 ? 'listing' : 'listings' %>
+  <% if (hasFilters) { %>match your filters<% } %>
+  <% if (pages > 1) { %> · page <%= page %> of <%= pages %><% } %>
+</p>
+
+<% if (!items.length) { %>
+  <div class="empty">
+    <% if (hasFilters) { %>
+      <p><%= copy.noResults %></p>
+      <p><a class="btn btn-ghost" href="/browse">Clear the filters</a> <a class="btn btn-primary" href="/report/lost">Post a lost report</a></p>
+    <% } else { %>
+      <p><%= copy.emptyBoard %></p>
+      <p><a class="btn btn-primary" href="/report/found">List a found item</a></p>
+    <% } %>
+  </div>
+<% } else { %>
+  <div class="cards">
+    <% items.forEach(function (item) { %>
+      <%- include('partials/item-card', { item: item }) %>
+    <% }); %>
+  </div>
+<% } %>
+
+<% if (pages > 1) { %>
+  <nav class="pager" aria-label="Pages">
+    <% if (page > 1) { %>
+      <a class="btn btn-ghost" rel="prev" href="/browse?<%= base %><%= base ? '&' : '' %>page=<%= page - 1 %>">Previous</a>
+    <% } %>
+    <span class="small">Page <%= page %> of <%= pages %></span>
+    <% if (page < pages) { %>
+      <a class="btn btn-ghost" rel="next" href="/browse?<%= base %><%= base ? '&' : '' %>page=<%= page + 1 %>">Next</a>
+    <% } %>
+  </nav>
+<% } %>
+
+<%- include('partials/foot') %>

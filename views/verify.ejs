@@ -1,0 +1,26 @@
+<%- include('partials/head', { title: title }) %>
+
+<h1>Enter your code</h1>
+<p class="lead">We sent a six-digit code to <strong><%= email %></strong>. It expires in <%= minutes %> minutes and works once.</p>
+
+<% if (devCode) { %>
+  <p class="banner banner-dev" role="status">Development mode: your code is <strong><%= devCode %></strong>. This banner never appears when SMTP is configured and NODE_ENV is production.</p>
+<% } %>
+
+<% if (error) { %><p class="banner banner-error" role="alert"><%= error %></p><% } %>
+
+<form method="post" action="/auth/verify" novalidate class="narrow">
+  <input type="hidden" name="email" value="<%= email %>">
+  <input type="hidden" name="next" value="<%= next %>">
+  <div class="field">
+    <label for="code">Six-digit code</label>
+    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" required autofocus>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Sign in</button>
+  </div>
+</form>
+
+<p class="small"><a href="/auth/signin?email=<%= encodeURIComponent(email) %>">Use a different address</a> · <a href="/auth/signin?email=<%= encodeURIComponent(email) %>">Send a new code</a></p>
+
+<%- include('partials/foot') %>

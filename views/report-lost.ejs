@@ -1,0 +1,78 @@
+<%- include('partials/head', { title: title }) %>
+
+<h1>I lost something</h1>
+<p class="lead"><%= copy.lostIntro %></p>
+
+<% if (Object.keys(errors).length) { %>
+  <p class="banner banner-error" role="alert">Some fields need fixing. Your answers are still here.</p>
+<% } %>
+
+<form method="post" action="/report/lost" novalidate>
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+  <div class="field">
+    <label for="title">What did you lose? A short title</label>
+    <% if (errors.title) { %><p class="error"><%= errors.title %></p><% } %>
+    <input id="title" name="title" type="text" maxlength="90" value="<%= values.title || '' %>" required autocomplete="off" placeholder="Blue steel water bottle">
+  </div>
+
+  <div class="filter-row">
+    <div class="field">
+      <label for="category">Category</label>
+      <% if (errors.category) { %><p class="error"><%= errors.category %></p><% } %>
+      <select id="category" name="category" required>
+        <option value="">Choose one</option>
+        <% categories.forEach(function (c) { %>
+          <option value="<%= c.value %>" <%= values.category === c.value ? 'selected' : '' %>><%= c.label %></option>
+        <% }); %>
+      </select>
+    </div>
+    <div class="field">
+      <label for="zone">Where did you last have it?</label>
+      <% if (errors.zone) { %><p class="error"><%= errors.zone %></p><% } %>
+      <select id="zone" name="zone" required>
+        <option value="">Choose a zone</option>
+        <% zones.forEach(function (z) { %>
+          <option value="<%= z %>" <%= values.zone === z ? 'selected' : '' %>><%= z %></option>
+        <% }); %>
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="event_date">When did you lose it?</label>
+    <% if (errors.event_date) { %><p class="error"><%= errors.event_date %></p><% } %>
+    <input id="event_date" name="event_date" type="date" max="<%= today %>" value="<%= values.event_date || today %>" required>
+  </div>
+
+  <div class="field">
+    <label for="public_description">Describe it</label>
+    <% if (errors.public_description) { %><p class="error"><%= errors.public_description %></p><% } %>
+    <textarea id="public_description" name="public_description" rows="4" maxlength="600" required aria-describedby="desc-help"><%= values.public_description || '' %></textarea>
+    <p class="help" id="desc-help">Enough for a finder to recognise it. Leave out serial numbers, ID numbers and your address.</p>
+  </div>
+
+  <div class="field">
+    <label for="contact">How should the desk reach you? <span class="optional">(optional, private)</span></label>
+    <% if (errors.contact) { %><p class="error"><%= errors.contact %></p><% } %>
+    <input id="contact" name="contact" type="text" inputmode="tel" maxlength="120" value="<%= values.contact || '' %>" autocomplete="tel" placeholder="+91 ">
+    <p class="help">Stored privately. Never shown on your public report — your sign-in email is used if you leave this blank.</p>
+  </div>
+
+  <div class="field checkbox">
+    <input id="alerts_opt_in" name="alerts_opt_in" type="checkbox" <%= values.alerts_opt_in ? 'checked' : '' %>>
+    <label for="alerts_opt_in">Email me when something similar is handed in <span class="optional">(separate opt-in)</span></label>
+  </div>
+
+  <div class="field checkbox">
+    <input id="consent" name="consent" type="checkbox" <%= values.consent ? 'checked' : '' %>>
+    <label for="consent">I agree to this lost report being published without my contact details.</label>
+    <% if (errors.consent) { %><p class="error"><%= errors.consent %></p><% } %>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Publish lost report</button>
+  </div>
+</form>
+
+<%- include('partials/foot') %>

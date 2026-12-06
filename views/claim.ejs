@@ -1,0 +1,68 @@
+<%- include('partials/head', { title: title }) %>
+
+<nav class="crumbs small" aria-label="Breadcrumb">
+  <a href="/claims">Your claims</a> / <span><%= claim.ref_code %></span>
+</nav>
+
+<h1><%= claim.item_title %></h1>
+<p class="meta">Claim <strong><%= claim.ref_code %></strong> · item <a href="/items/<%= claim.item_ref %>"><%= claim.item_ref %></a> · opened <%= fmtDate(claim.created_at) %></p>
+
+<p class="chips">
+  <span class="chip chip-status-<%= claim.status === 'rejected' ? 'expired' : claim.status === 'handover_confirmed' ? 'recovered' : 'claim_pending' %>"><%= claimStatusLabel[claim.status] %></span>
+</p>
+
+<% if (claim.status === 'rejected' && claim.reason_code) { %>
+  <p class="banner banner-error">Reason: <%= reasonCodes[claim.reason_code] || claim.reason_code %>. If you have more proof, you can start a new claim from the item page.</p>
+<% } %>
+
+<% if (claim.status === 'approved') { %>
+  <section class="handover" aria-labelledby="code-heading">
+    <h2 id="code-heading" class="h-small">Your handover code</h2>
+    <% if (handoverCode) { %>
+      <p class="code"><%= handoverCode %></p>
+      <p><%= copy.handoverOnce %></p>
+      <p class="small">Bring your student ID. The desk enters this code to confirm the handover.</p>
+    <% } else { %>
+      <p class="code code-masked" aria-label="Code already shown once">••••••</p>
+      <p>This code was shown once, when your claim was approved. If you did not note it down, ask the desk to look up claim <strong><%= claim.ref_code %></strong>.</p>
+    <% } %>
+  </section>
+<% } %>
+
+<section aria-labelledby="timeline-heading">
+  <h2 id="timeline-heading">What happens next</h2>
+  <ol class="timeline">
+    <% steps.forEach(function (s) { %>
+      <li class="step step-<%= s.state %>">
+        <h3><%= s.label %></h3>
+        <% if (s.at) { %><p class="small"><%= fmtDateTime(s.at) %></p><% } %>
+        <p><%= s.text %></p>
+      </li>
+    <% }); %>
+  </ol>
+</section>
+
+<section aria-labelledby="item-heading">
+  <h2 id="item-heading" class="h-small">The item</h2>
+  <% if (item) { %>
+    <p><a href="/items/<%= item.refCode %>"><%= item.title %></a> — <%= item.zoneLabel %>, held at <%= item.custodyLabel %>.</p>
+  <% } else { %>
+    <p class="small">The listing is no longer public.</p>
+  <% } %>
+</section>
+
+<% if (canWithdraw) { %>
+  <form method="post" action="/claims/<%= claim.ref_code %>/withdraw" class="inline-block">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn btn-ghost" type="submit">Withdraw this claim</button>
+  </form>
+<% } %>
+
+<aside class="safety" aria-labelledby="safety-heading">
+  <h2 id="safety-heading" class="h-small">Staying safe</h2>
+  <ul>
+    <% copy.safety.forEach(function (line) { %><li><%= line %></li><% }); %>
+  </ul>
+</aside>
+
+<%- include('partials/foot') %>
