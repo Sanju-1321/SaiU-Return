@@ -93,3 +93,6 @@ means students cannot sign in. Test one code to a real inbox before launch.
 | Admin console redirects home | your email is not in `ADMIN_EMAILS`, or you signed in before adding it | add the variable, redeploy, sign out and back in |
 | Photos 404 | item is `sensitive_hidden_photo`, or the photo was purged after recovery | expected behaviour |
 | Cron returns 503 | `CRON_SECRET` not set | add it and redeploy |
+| Site loads but every page shows "That did not load" | the database query is failing | open `/api/health` — it returns the exact error and a hint |
+| `ENETUNREACH` in the log | `DATABASE_URL` is the direct connection, which is IPv6-only on the free plan and Vercel is IPv4 | use the **Transaction pooler** string (port 6543) |
+| `password authentication failed` | wrong password, or an unencoded `@`/`#` in it | reset the password, use letters and digits only |

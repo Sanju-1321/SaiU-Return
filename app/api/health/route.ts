@@ -19,6 +19,16 @@ export async function GET() {
       build: process.env.NEXT_PUBLIC_BUILD_STAMP || 'v2.0.0',
     });
   } catch (error) {
-    return NextResponse.json({ ok: false, error: (error as Error).message }, { status: 500 });
+    const message = (error as Error).message;
+    const hint = message.includes('DATABASE_URL is not set')
+      ? 'Set DATABASE_URL in Vercel → Settings → Environment Variables (Production), then redeploy.'
+      : message.includes('password authentication failed')
+        ? 'The database password in DATABASE_URL is wrong, or it needs percent-encoding (@ → %40).'
+        : message.includes('ENOTFOUND')
+          ? 'The pooler host in DATABASE_URL is wrong — copy it from Supabase → Connect.'
+          : message.includes('ENETUNREACH') || message.includes('EHOSTUNREACH')
+            ? 'Vercel cannot reach an IPv6-only host. Use the Transaction pooler string (port 6543), not the direct connection.'
+            : 'Check the function log for the full stack trace.';
+    return NextResponse.json({ ok: false, error: message, hint }, { status: 500 });
   }
 }

@@ -31,8 +31,20 @@ async function createDb(): Promise<Db> {
     };
   }
 
-  // No DATABASE_URL: run on an embedded Postgres (WASM) so the app works on a
-  // laptop and in tests with no service to provision. Same SQL either way.
+  // No DATABASE_URL. On a laptop or in tests that is fine: an embedded Postgres
+  // (WASM) runs in .data/. On a serverless host there is no writable disk, so
+  // fail with a message that says what to do instead of an EROFS from PGlite.
+  if (process.env.NODE_ENV === 'production' && !process.env.PGLITE_DIR) {
+    throw new Error(
+      'DATABASE_URL is not set for this deployment. Vercel has no writable disk, so the embedded ' +
+        'database cannot run here. Add DATABASE_URL (Supabase → Connect → Transaction pooler, port ' +
+        '6543, with your database password) in Vercel → Settings → Environment Variables for the ' +
+        'Production environment, then redeploy.',
+    );
+  }
+
+  // Otherwise: embedded Postgres (WASM) so the app works on a laptop and in
+  // tests with no service to provision. Same SQL either way.
   const { PGlite } = await import('@electric-sql/pglite');
   const dir = process.env.PGLITE_DIR || '.data/pglite';
   if (dir !== 'memory') {
