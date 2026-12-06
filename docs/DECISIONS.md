@@ -52,6 +52,15 @@ Deliberately none: no chat assistant, no auto-categorising, no generated copy at
 runtime. The product is a custody system; a wrong guess about whose bag it is is
 worse than no guess.
 
+## Fonts are self-hosted, not fetched at build time
+
+`next/font/google` downloads the font from Google while the site builds. That
+worked locally and failed on Vercel with `Cannot read properties of null` inside
+the font loader — a build that depends on someone else's CDN is a build that
+breaks for reasons unrelated to the code. The two latin variable woff2 files
+(77 KB and 27 KB) are committed to `app/fonts/` and loaded with
+`next/font/local`: deterministic builds, no third-party request, same design.
+
 ## Retention constants in one file
 
 `lib/retention.ts` is imported by the cron route and by the published page, and a

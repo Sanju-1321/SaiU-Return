@@ -93,8 +93,9 @@ Full walkthrough in [DEPLOY.md](DEPLOY.md). The short version:
 
 ## Design
 
-- **Type:** Bricolage Grotesque for headings, Plus Jakarta Sans for text, both
-  self-hosted by `next/font` (no third-party font request at runtime).
+- **Type:** Bricolage Grotesque for headings, Plus Jakarta Sans for text. Both
+  woff2 files live in `app/fonts/` and load through `next/font/local`, so the
+  build never calls Google and the browser makes no third-party request.
 - **Colour:** violet → magenta gradient on a warm off-white canvas, with mint,
   amber and sky for status. Every text/background pair clears WCAG AA.
 - **Components:** shadcn-style primitives on Radix (`button`, `card`, `input`,

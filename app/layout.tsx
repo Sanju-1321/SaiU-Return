@@ -1,22 +1,31 @@
 import type { Metadata, Viewport } from 'next';
-import { Bricolage_Grotesque, Plus_Jakarta_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { currentUser } from '@/lib/auth';
 
-const display = Bricolage_Grotesque({
-  subsets: ['latin'],
-  weight: ['600', '700', '800'],
+// Self-hosted so the build never depends on fonts.googleapis.com, and the
+// browser never makes a third-party request. Both files are the latin variable
+// cuts (woff2), served from the same origin with immutable caching.
+const display = localFont({
+  src: './fonts/bricolage-grotesque-latin.woff2',
+  weight: '400 800',
+  style: 'normal',
   variable: '--font-display',
   display: 'swap',
+  fallback: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+  adjustFontFallback: 'Arial',
 });
 
-const body = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+const body = localFont({
+  src: './fonts/plus-jakarta-sans-latin.woff2',
+  weight: '400 800',
+  style: 'normal',
   variable: '--font-body',
   display: 'swap',
+  fallback: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+  adjustFontFallback: 'Arial',
 });
 
 export const metadata: Metadata = {
