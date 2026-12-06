@@ -28,7 +28,7 @@ Variables (collection → Variables):
 | :--- | :--- |
 | `baseUrl` | your deployment, no trailing slash |
 | `itemRef` | a reference from `/browse`, e.g. `LF-2026-0102` |
-| `mediaId` | the uuid in an item page's `<img src="/api/media/…">` |
+| `mediaId` | a photo uuid. The default is a real photo on the production database (`d2903dc8-…`). If you reseed, open an item page and copy the uuid from its `<img src="/api/media/…">`; folder 2 also stores whatever the item page exposes |
 | `cronSecret` | your `CRON_SECRET`; leave blank to skip that one request |
 | `expectConfigured` | `true` against a deployment (default). Set `false` when running against a local build, which has no `DATABASE_URL` or mail provider and therefore reports problems. |
 
@@ -60,6 +60,18 @@ Two options if you want them in CI:
 2. **Add a REST layer.** If you need scriptable endpoints, the honest way is a
    small `/api/v1/*` surface (items, claims, decisions) with a bearer token for
    staff — not a hack around server actions. Say the word and I'll add it.
+
+## If the photo request 404s
+
+`mediaId` points at a row that is not in *that* database. It happens when the
+collection is run against a different environment than the one its default came
+from (a local build, or a reseeded database). Fix: open an item page, copy the
+uuid out of `<img src="/api/media/…">`, put it in `mediaId`. The test message
+says this too, instead of just "expected 200".
+
+A pre-request script cannot fix it for you: `pm.sendRequest` is asynchronous and
+the URL is resolved before the callback runs, so the id has to come from a
+previous request or from the variable.
 
 ## Note on redirects
 
