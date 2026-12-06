@@ -70,7 +70,40 @@ To move the demo photos into the bucket once the keys are set:
 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run db:photos
 ```
 
-## 4. Email
+## 4. Email — the verified sender is the part that bites
+
+Brevo will only send from an address it has verified. `MAIL_FROM` must be **exactly** one of those addresses, or every send returns 400.
+
+**See what is already verified on your account:**
+
+```bash
+# put BREVO_API_KEY and MAIL_FROM in .env.local, then
+npm run mail:test -- your.name@example.com
+```
+
+It prints every verified sender, marks whether `MAIL_FROM` matches one, and sends one real message so you can check the inbox.
+
+### Two ways to get an address verified
+
+**A. One address (fastest).** Brevo → Settings → Senders, Domains, IPs → **Senders** → *Add a sender* → From name + From email → Save. Brevo emails a **6-digit code to that address**; paste it back and the sender is verified. You need access to that mailbox to read the code.
+
+**B. The whole domain (best deliverability).** Brevo → Senders, Domains, IPs → **Domains** → add `saiuniversity.edu.in` → publish the three DNS records Brevo shows:
+
+| Purpose | Type | Host | Value |
+| :--- | :--- | :--- | :--- |
+| Ownership | TXT | `@` | `brevo-code=…` (the value Brevo gives you) |
+| DKIM signing | TXT | `mail._domainkey` | `v=DKIM1; k=rsa; p=…` (Brevo's value) |
+| DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` |
+
+Copy the values from Brevo verbatim — they are per-account. Propagation can take up to 24–48 hours; the Senders page shows a green DKIM and DMARC check when it is live. Once the domain is authenticated, **every** address on it is a verified sender, so `no-reply@saiuniversity.edu.in` just works.
+
+If the university will not add DNS records, use a domain you control (a cheap one is enough) or verify a single address you can read mail at. Public Gmail/Yahoo addresses cannot be domain-authenticated — only individually verified, and they land in spam more often.
+
+### Then
+
+Set `BREVO_API_KEY` and `MAIL_FROM` in Vercel, redeploy, and `/api/health` should report `"mail": "brevo"`.
+
+## 4b. Email (original notes)
 
 Sign-in is an emailed six-digit code, so mail must work.
 

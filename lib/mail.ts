@@ -52,6 +52,16 @@ export async function sendMail(message: { to: string } & Email): Promise<{ deliv
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
+      if (res.status === 401) {
+        throw new Error('Brevo rejected the API key (401). Use a Transactional email key, not an SMTP key.');
+      }
+      if (res.status === 400 && /sender/i.test(body)) {
+        throw new Error(
+          `Brevo does not recognise the From address (${from.email}) as a verified sender. ` +
+            'Add it under Settings → Senders, Domains, IPs → Senders, or set MAIL_FROM to a verified address. ' +
+            'Run `npm run mail:test` to list what is verified.',
+        );
+      }
       throw new Error(`Brevo refused the message (${res.status}): ${body.slice(0, 300)}`);
     }
     return { delivered: true, transport };

@@ -12,7 +12,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:reset": "tsx scripts/migrate.ts --reset && tsx scripts/seed.ts",
-    "db:photos": "tsx scripts/seed-photos.ts"
+    "db:photos": "tsx scripts/seed-photos.ts",
+    "mail:test": "tsx scripts/mail-test.ts"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.10",
