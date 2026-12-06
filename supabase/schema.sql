@@ -63,13 +63,17 @@ create index if not exists idx_items_type on items (type, created_at desc);
 create index if not exists idx_items_zone on items (zone);
 
 create table if not exists item_photos (
-  id         uuid primary key default gen_random_uuid(),
-  item_id    uuid not null references items(id) on delete cascade,
-  file_name  text not null,
-  mime       text not null default 'image/jpeg',
-  alt_text   text not null default '',
-  data       bytea not null,
-  created_at timestamptz not null default now()
+  id           uuid primary key default gen_random_uuid(),
+  item_id      uuid not null references items(id) on delete cascade,
+  file_name    text not null,
+  mime         text not null default 'image/jpeg',
+  alt_text     text not null default '',
+  -- A photo lives in Supabase Storage (storage_path) or, when the bucket is not
+  -- configured, inline in Postgres (data). Exactly one of the two is set.
+  storage_path text,
+  data         bytea,
+  created_at   timestamptz not null default now(),
+  constraint photo_has_a_source check (storage_path is not null or data is not null)
 );
 create index if not exists idx_photos_item on item_photos (item_id);
 

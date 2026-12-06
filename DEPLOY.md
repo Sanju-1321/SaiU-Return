@@ -11,6 +11,8 @@ account, both free tiers are enough.
 3. **SQL Editor** → paste all of `supabase/schema.sql` → **Run**.
 4. Same again with `supabase/seed.sql` if you want the demo board. Skip it for a
    clean launch and add your own backlog from the desk screen.
+5. The demo listings get their images from `npm run db:photos` (see 3b). Without
+   it they show a category icon, which is a valid state.
 
 > A project named `saiu-return` has already been created for this repo. Use it,
 > or make your own — the schema is identical either way.
@@ -35,16 +37,35 @@ In Vercel → your project → **Settings → Environment Variables**, add:
 | :--- | :--- |
 | `DATABASE_URL` | the pooled connection string above |
 | `SESSION_SECRET` | `openssl rand -base64 32` |
-| `ALLOWED_EMAIL_DOMAINS` | `saiuniversity.edu.in` (add the student subdomain too if there is one) |
+| `ALLOWED_EMAIL_DOMAINS` | `saiuniversity.edu.in,*.saiuniversity.edu.in` — the wildcard covers scds., sol., sob., … |
 | `STAFF_EMAILS` | desk account(s), comma separated |
 | `ADMIN_EMAILS` | your own email — this is the admin console |
 | `MAIL_FROM` | `SaiU Return <no-reply@saiuniversity.edu.in>` |
 | `RESEND_API_KEY` **or** `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS` | so sign-in codes actually arrive |
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` (Project Settings → API) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API → `service_role` — server only, never in a `NEXT_PUBLIC_` variable |
 | `NEXT_PUBLIC_SITE_URL` | `https://<your-domain>` |
 | `CRON_SECRET` | `openssl rand -hex 24` — protects the retention job |
 | `DESK_NAME` | e.g. `Main Security Desk (Student Union 104)` |
 
 Do **not** set `DEV_OTP` in production: it prints and displays sign-in codes.
+
+## 3b. Photo storage bucket
+
+`supabase/schema.sql` creates a **private** bucket called `item-photos` with a
+5 MB limit and JPEG/PNG/WebP only. Uploads go there and are streamed through
+`/api/media/[id]`, so nothing in the bucket is publicly reachable and a
+sensitive item has no URL at all.
+
+The app needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for this. Without
+them, photos fall back to `bytea` in Postgres — fine on a laptop, not
+recommended on Vercel.
+
+To move the demo photos into the bucket once the keys are set:
+
+```bash
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run db:photos
+```
 
 ## 4. Email
 
@@ -93,6 +114,3 @@ means students cannot sign in. Test one code to a real inbox before launch.
 | Admin console redirects home | your email is not in `ADMIN_EMAILS`, or you signed in before adding it | add the variable, redeploy, sign out and back in |
 | Photos 404 | item is `sensitive_hidden_photo`, or the photo was purged after recovery | expected behaviour |
 | Cron returns 503 | `CRON_SECRET` not set | add it and redeploy |
-| Site loads but every page shows "That did not load" | the database query is failing | open `/api/health` — it returns the exact error and a hint |
-| `ENETUNREACH` in the log | `DATABASE_URL` is the direct connection, which is IPv6-only on the free plan and Vercel is IPv4 | use the **Transaction pooler** string (port 6543) |
-| `password authentication failed` | wrong password, or an unencoded `@`/`#` in it | reset the password, use letters and digits only |

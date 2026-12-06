@@ -30,6 +30,7 @@ npm install
 cp .env.example .env        # DATABASE_URL optional — see below
 npm run db:migrate          # creates the schema
 npm run db:seed             # 24 realistic listings, 5 claims, 5 accounts
+npm run db:photos           # the listing images (bucket if configured, else bytea)
 npm run dev                 # http://localhost:3000
 ```
 
@@ -116,7 +117,13 @@ Full walkthrough in [DEPLOY.md](DEPLOY.md). The short version:
 - The handover code is shown once, on the claimant's own screen; a reload masks
   it.
 - Photos are rebuilt without EXIF/GPS/XMP before they are stored (pure
-  TypeScript, tested on JPEG, PNG and WebP).
+  TypeScript, tested on JPEG, PNG and WebP), then uploaded to a private
+  Supabase Storage bucket (`item-photos`) and streamed through
+  `/api/media/[id]`, which applies the sensitive-photo rule in SQL. With no
+  bucket configured they fall back to bytea in Postgres.
+- Sign-in accepts the bare domain and any subdomain:
+  `ALLOWED_EMAIL_DOMAINS=saiuniversity.edu.in,*.saiuniversity.edu.in` covers
+  `scds.`, `sol.`, `sob.` and the rest.
 - Search strings are never stored — only the result count.
 - RLS is enabled on every table with **no policies**: the app uses a direct
   Postgres connection, so Supabase's public REST API can read nothing.

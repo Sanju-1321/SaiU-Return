@@ -11,7 +11,8 @@
     "test": "tsc -p tsconfig.test.json && node --test --test-concurrency=1 .tests-build/tests/*.test.js",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "db:reset": "tsx scripts/migrate.ts --reset && tsx scripts/seed.ts"
+    "db:reset": "tsx scripts/migrate.ts --reset && tsx scripts/seed.ts",
+    "db:photos": "tsx scripts/seed-photos.ts"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.10",

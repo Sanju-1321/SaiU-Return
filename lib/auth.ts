@@ -4,6 +4,14 @@ import { redirect } from 'next/navigation';
 import { one, q } from './db';
 import { retention } from './retention';
 import { sendMail, signInMessage } from './mail';
+import {
+  defaultDomains,
+  describeDomains,
+  domainOf,
+  isAllowedEmail as isAllowedEmailIn,
+  normaliseEmail,
+  parseDomains,
+} from './domains';
 import { EVENTS, emit } from './events';
 
 export const SESSION_COOKIE = 'saiu_session';
@@ -16,28 +24,15 @@ const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex'
 const tokenHash = (token: string) => sha256(`${token}.${secret()}`);
 const codeHash = (email: string, code: string) => sha256(`${email}:${code}:${secret()}`);
 
-const listFromEnv = (name: string) =>
-  (process.env[name] ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+const listFromEnv = (name: string) => parseDomains(process.env[name]);
 
-export const allowedDomains = () => {
-  const list = listFromEnv('ALLOWED_EMAIL_DOMAINS');
-  return list.length ? list : ['saiuniversity.edu.in'];
-};
+export const allowedDomains = defaultDomains;
 export const staffEmails = () => listFromEnv('STAFF_EMAILS');
 export const adminEmails = () => listFromEnv('ADMIN_EMAILS');
-
-export const normaliseEmail = (email: string) => String(email ?? '').trim().toLowerCase();
-export const domainOf = (email: string) => {
-  const at = email.lastIndexOf('@');
-  return at < 0 ? '' : email.slice(at + 1);
-};
+export { normaliseEmail, domainOf };
 
 export function isAllowedEmail(email: string) {
-  const domain = domainOf(normaliseEmail(email));
-  return domain !== '' && allowedDomains().includes(domain);
+  return isAllowedEmailIn(email, allowedDomains());
 }
 
 export function roleForEmail(email: string): Role {
@@ -126,7 +121,7 @@ export async function requestOtp(emailInput: string, ip: string) {
   if (!isAllowedEmail(email)) {
     return {
       ok: false as const,
-      error: `Use your university email (${allowedDomains().map((d) => `@${d}`).join(' or ')}).`,
+      error: `Use your university email (${describeDomains(allowedDomains()).join(' or ')}).`,
     };
   }
   if ((await recentCount('email', email)) >= 5) {

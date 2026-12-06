@@ -6,6 +6,7 @@ import { currentUser } from '@/lib/auth';
 import { q, one } from '@/lib/db';
 import { validateFound, validateLost } from '@/lib/validate';
 import { sanitizePhoto, MAX_PHOTO_BYTES, SUPPORTED_MIME } from '@/lib/sanitize-photo';
+import { storageConfigured, uploadPhoto, objectPath } from '@/lib/storage';
 import { retention } from '@/lib/retention';
 import { EVENTS, emit } from '@/lib/events';
 import type { FormState } from '@/lib/action-state';
@@ -64,11 +65,24 @@ export async function createFoundAction(_prev: FormState, formData: FormData): P
   if (!row) return { error: 'Could not save the listing. Try again.' };
 
   if (photo) {
-    await q(
-      `insert into item_photos (item_id, file_name, mime, alt_text, data)
-       values ($1, $2, $3, $4, $5)`,
-      [row.id, `${row.ref_code}-1.${photo.extension}`, photo.mime, `Photo of ${values.title}`, photo.buffer],
-    );
+    const fileName = `${row.ref_code}-1.${photo.extension}`;
+    const alt = `Photo of ${values.title}`;
+    if (storageConfigured()) {
+      // Bucket first: keeps the database small and the photo on Supabase's CDN.
+      const path = objectPath(row.ref_code, fileName);
+      await uploadPhoto(path, photo.buffer, photo.mime);
+      await q(
+        `insert into item_photos (item_id, file_name, mime, alt_text, storage_path)
+         values ($1, $2, $3, $4, $5)`,
+        [row.id, fileName, photo.mime, alt, path],
+      );
+    } else {
+      await q(
+        `insert into item_photos (item_id, file_name, mime, alt_text, data)
+         values ($1, $2, $3, $4, $5)`,
+        [row.id, fileName, photo.mime, alt, photo.buffer],
+      );
+    }
   }
 
   await emit(EVENTS.itemReportedFound, {
