@@ -21,7 +21,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { ref } = await params;
-  return { title: `Desk · ${decodeURIComponent(ref)}` };
+  return { title: `Desk · ${decodeURIComponent(ref)}`, robots: { index: false, follow: false } };
 }
 
 export default async function StaffItemPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {

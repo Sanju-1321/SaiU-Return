@@ -8,7 +8,7 @@ import { recoveryMetrics } from '@/lib/metrics';
 import { pct } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Recovery metrics' };
+export const metadata = { title: 'Recovery metrics', robots: { index: false, follow: false } };
 
 export default async function MetricsPage() {
   await requireStaff('/staff/metrics');

@@ -58,6 +58,9 @@ export const PUBLIC_ITEM_FIELDS = [
 
 export const FORBIDDEN_KEY = /answer|phone|email|serial|bin|notes|contact|token|hash|reporter/i;
 
+/** Bump when stored photos are replaced wholesale, so browsers refetch them. */
+export const MEDIA_VERSION = '3';
+
 export function toPublicItem(
   row: ItemRow,
   photos: { id: string; alt_text: string }[] = [],
@@ -75,7 +78,7 @@ export function toPublicItem(
     eventDate: row.event_date,
     publicDescription: row.public_description,
     custodyLabel: row.custody_label,
-    photoIds: visible.map((p) => p.id),
+    photoIds: visible.map((p) => `${p.id}?v=${MEDIA_VERSION}`),
     photoAlts: visible.map((p) => p.alt_text),
     verificationQuestion: row.verification_question ?? undefined,
     createdAt: row.created_at,

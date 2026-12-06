@@ -34,7 +34,7 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
 
         {devCode && (
           <Alert variant="dev" className="mt-4">
-            Local demo mode — your code is <strong className="font-mono tracking-widest">{devCode}</strong>. This banner never appears in production.
+            Local demo only — your code is <strong className="font-mono tracking-widest">{devCode}</strong>. This never appears on the live site.
           </Alert>
         )}
 
@@ -43,7 +43,13 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
         </div>
 
         <p className="mt-4 text-center text-[12px] text-muted">
-          Nothing arrived? <Link className="font-semibold text-primary hover:underline" href={`/auth/signin?email=${encodeURIComponent(email)}`}>Send a new code</Link>
+          Nothing arrived?{' '}
+          <Link
+            className="font-semibold text-primary hover:underline"
+            href={`/auth/signin?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`}
+          >
+            Send a new code
+          </Link>
         </p>
       </div>
     </div>

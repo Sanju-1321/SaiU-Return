@@ -11,7 +11,7 @@ import { q } from '@/lib/db';
 import { fmtDate } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Desk queue' };
+export const metadata = { title: 'Desk queue', robots: { index: false, follow: false } };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 

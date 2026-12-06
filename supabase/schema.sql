@@ -139,3 +139,41 @@ alter table settings enable row level security;
 -- Readable reference codes: LF-2026-0001, CLM-0001.
 create sequence if not exists item_ref_seq start 1;
 create sequence if not exists claim_ref_seq start 1;
+
+-- ---------------------------------------------------------------------------
+-- Upgrades. `create table if not exists` above does nothing on a database that
+-- an earlier version already created, so every later shape change is repeated
+-- here as an idempotent alter. Re-running this file is always safe.
+-- ---------------------------------------------------------------------------
+alter table item_photos add column if not exists storage_path text;
+alter table item_photos alter column data drop not null;
+alter table item_photos drop constraint if exists photo_has_a_source;
+alter table item_photos add constraint photo_has_a_source
+  check (num_nonnulls(storage_path, data) = 1);
+
+-- An admin's explicit role change; null means "follow ADMIN_EMAILS/STAFF_EMAILS".
+alter table users add column if not exists role_override text;
+alter table users drop constraint if exists users_role_override_check;
+alter table users add constraint users_role_override_check
+  check (role_override is null or role_override in ('student','staff','admin'));
+
+create index if not exists idx_otp_ip on otp_codes (ip, created_at desc);
+
+-- One item can never have two live approvals.
+create unique index if not exists uq_claim_live_approval
+  on claims (item_id) where status in ('approved','handover_confirmed');
+
+-- Private bucket for listing photos. Nothing is served from it directly; the
+-- app streams objects through /api/media/[id] after its own access check.
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('item-photos', 'item-photos', false, 4194304,
+            array['image/jpeg','image/png','image/webp'])
+    on conflict (id) do update
+      set public = false,
+          file_size_limit = 4194304,
+          allowed_mime_types = excluded.allowed_mime_types;
+  end if;
+end $$;

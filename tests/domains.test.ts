@@ -60,3 +60,10 @@ test('the env list parses with spaces and empty entries', () => {
   assert.deepEqual(parseDomains(' a.com , ,b.com,'), ['a.com', 'b.com']);
   assert.deepEqual(parseDomains(undefined), []);
 });
+
+test('common paste mistakes are normalised away', () => {
+  // People paste "@saiuniversity.edu.in", "*.SaiUniversity.edu.in." or a quoted value.
+  assert.deepEqual(parseDomains('@saiuniversity.edu.in'), ['saiuniversity.edu.in']);
+  assert.deepEqual(parseDomains('"*.SaiUniversity.EDU.IN"'), ['*.saiuniversity.edu.in']);
+  assert.deepEqual(parseDomains('saiuniversity.edu.in.'), ['saiuniversity.edu.in']);
+});

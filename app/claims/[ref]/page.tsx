@@ -8,10 +8,11 @@ import { ClaimStatusBadge } from '@/components/status-badge';
 import { Timeline, type TimelineStep } from '@/components/timeline';
 import { SafetyPanel } from '@/components/safety-panel';
 import { requireUser } from '@/lib/auth';
-import { one, q } from '@/lib/db';
+import { one } from '@/lib/db';
 import { fmtDate } from '@/lib/format';
 import { REASON_CODES, site } from '@/lib/copy';
 import { withdrawClaimAction } from '@/app/actions/claims';
+import { RevealCode } from '@/components/reveal-code';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,7 @@ type ClaimRow = {
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { ref } = await params;
-  return { title: `Claim ${decodeURIComponent(ref)}` };
+  return { title: `Claim ${decodeURIComponent(ref)}`, robots: { index: false, follow: false } };
 }
 
 function timeline(claim: ClaimRow): TimelineStep[] {
@@ -80,16 +81,15 @@ export default async function ClaimPage({ params }: { params: Params }) {
     [refCode],
   );
   if (!claim) notFound();
-  if (claim.claimant_id !== user.id && user.role === 'student') notFound();
+  const isOwner = claim.claimant_id === user.id;
+  if (!isOwner && user.role === 'student') notFound();
 
-  // The code is shown once, on the claimant's own screen, and then masked.
-  let handoverCode: string | null = null;
-  if (claim.status === 'approved' && claim.handover_code && !claim.handover_code_seen_at) {
-    handoverCode = claim.handover_code;
-    await q('update claims set handover_code_seen_at = now() where id = $1', [claim.id]);
-  }
+  // Rendering never mutates. The code is released by an explicit POST
+  // (revealHandoverCodeAction) that marks it seen, so a prefetch, a reload or a
+  // staff member opening the page cannot burn the claimant's code.
+  const canReveal = isOwner && claim.status === 'approved' && Boolean(claim.handover_code) && !claim.handover_code_seen_at;
 
-  const canWithdraw = ['submitted', 'under_review'].includes(claim.status) && claim.claimant_id === user.id;
+  const canWithdraw = ['submitted', 'under_review'].includes(claim.status) && isOwner;
   const steps = timeline(claim);
 
   return (
@@ -122,17 +122,15 @@ export default async function ClaimPage({ params }: { params: Params }) {
           <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#0b6b52]">
             <KeyRound className="size-3.5" /> Your handover code
           </p>
-          {handoverCode ? (
-            <>
-              <p className="mt-2 font-mono text-4xl font-extrabold tracking-[0.2em] text-[#0b5a45]">{handoverCode}</p>
-              <p className="mt-2 text-sm font-semibold text-[#0b6b52]">{site.handoverOnce}</p>
-              <p className="mt-1 text-[13px] text-[#0b6b52]/80">Bring your student ID. The desk types this code to confirm the handover.</p>
-            </>
+          {canReveal ? (
+            <RevealCode refCode={claim.ref_code} once={site.handoverOnce} />
           ) : (
             <>
               <p className="mt-2 font-mono text-4xl font-extrabold tracking-[0.2em] text-[#0b5a45]/40">••••••</p>
               <p className="mt-2 text-sm text-[#0b6b52]">
-                This code was shown once, when your claim was approved. If you did not note it down, ask the desk to look up claim <strong>{claim.ref_code}</strong>.
+                {isOwner
+                  ? `This code has already been shown. If you did not note it down, ask the desk to look up claim ${claim.ref_code} and re-issue it.`
+                  : 'Only the claimant can see this code. Use the desk screen to re-issue it if they lost it.'}
               </p>
             </>
           )}

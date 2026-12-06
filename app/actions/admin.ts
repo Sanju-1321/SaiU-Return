@@ -43,8 +43,20 @@ export async function adminDeleteItemAction(formData: FormData) {
   const item = await one<{ id: string; title: string }>('select id, title from items where ref_code = $1', [ref]);
   if (!item) redirect(back('items', 'not_found'));
 
+  // Claims cascade with the item, so record what is being destroyed first.
+  const claims = await q<{ ref_code: string; status: string; claimant_email: string }>(
+    `select c.ref_code, c.status, u.email as claimant_email
+       from claims c join users u on u.id = c.claimant_id where c.item_id = $1`,
+    [item.id],
+  );
   await q('delete from items where id = $1', [item.id]);
-  await audit({ actorId: user.id, actorEmail: user.email, action: 'admin_item_deleted', target: ref, detail: item.title });
+  await audit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: 'admin_item_deleted',
+    target: ref,
+    detail: `${item.title}; claims removed: ${claims.map((c) => `${c.ref_code}:${c.status}:${c.claimant_email}`).join(', ') || 'none'}`,
+  });
   revalidateAll();
   redirect(back('items', 'deleted'));
 }
@@ -62,6 +74,18 @@ export async function adminDecideClaimAction(formData: FormData) {
   );
   if (!claim) redirect(back('claims', 'not_found'));
 
+  // Each decision only makes sense from certain states; without this an admin
+  // could "confirm a handover" on a claim that was never approved.
+  const allowedFrom: Record<string, string[]> = {
+    approve: ['submitted', 'under_review'],
+    reject: ['submitted', 'under_review', 'approved'],
+    handover: ['approved'],
+    reissue: ['approved'],
+  };
+  if (allowedFrom[decision] && !allowedFrom[decision].includes(claim.status)) {
+    redirect(back('claims', `cannot_${decision}_from_${claim.status}`));
+  }
+
   if (decision === 'approve') {
     const code = randomCode(6);
     await q(
@@ -75,6 +99,14 @@ export async function adminDecideClaimAction(formData: FormData) {
       "update claims set status = 'rejected', decided_at = now(), decided_by = $1, reason_code = 'insufficient_proof' where id = $2",
       [user.id, claim.id],
     );
+    // Put the item back on the board unless something else is still live on it.
+    const others = await one<{ n: string }>(
+      `select count(*)::int as n from claims where item_id = $1 and status in ('submitted','under_review','approved')`,
+      [claim.item_id],
+    );
+    if (Number(others?.n ?? 0) === 0) {
+      await q("update items set status = 'available' where id = $1 and status in ('claim_pending','claim_approved')", [claim.item_id]);
+    }
     await emit(EVENTS.claimDecided, { itemId: claim.item_id, claimId: claim.id, actorId: user.id, props: { decision: 'rejected', by: 'admin' } });
   } else if (decision === 'handover') {
     await q("update claims set status = 'handover_confirmed', recovered_at = now() where id = $1", [claim.id]);
@@ -103,7 +135,9 @@ export async function adminSetRoleAction(formData: FormData) {
   const target = await one<{ email: string; role: string }>('select email, role from users where id = $1', [userId]);
   if (!target) redirect(back('users', 'not_found'));
 
-  await q('update users set role = $1 where id = $2', [role, userId]);
+  // role_override wins over the env lists on the next sign-in, so an admin's
+  // decision is not silently undone by ADMIN_EMAILS/STAFF_EMAILS.
+  await q('update users set role = $1, role_override = $1 where id = $2', [role, userId]);
   await audit({ actorId: user.id, actorEmail: user.email, action: 'admin_set_role', target: target.email, detail: `${target.role} → ${role}` });
   revalidatePath('/admin');
   redirect(back('users', 'role_updated'));
@@ -179,4 +213,27 @@ export async function adminRunRetentionAction() {
   });
   revalidateAll();
   redirect(back('maintenance', `retention_expired_${expired.length}_removed_${deleted.length}`));
+}
+
+/** Flip the "hide the photo" flag; the media route honours it immediately. */
+export async function adminToggleSensitiveAction(formData: FormData) {
+  const user = await requireAdmin();
+  const ref = String(formData.get('ref') ?? '');
+  const item = await one<{ id: string; sensitive_hidden_photo: boolean }>(
+    'select id, sensitive_hidden_photo from items where ref_code = $1',
+    [ref],
+  );
+  if (!item) redirect(back('items', 'not_found'));
+
+  const next = !item.sensitive_hidden_photo;
+  await q('update items set sensitive_hidden_photo = $1 where id = $2', [next, item.id]);
+  await audit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: 'admin_photo_visibility',
+    target: ref,
+    detail: next ? 'photo hidden' : 'photo visible',
+  });
+  revalidateAll();
+  redirect(back('items', next ? 'photo_hidden' : 'photo_visible'));
 }

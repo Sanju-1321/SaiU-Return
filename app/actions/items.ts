@@ -33,7 +33,7 @@ export async function createFoundAction(_prev: FormState, formData: FormData): P
   const file = formData.get('photo');
   if (file instanceof File && file.size > 0) {
     if (file.size > MAX_PHOTO_BYTES) {
-      return { errors: { photo: 'That photo is larger than 5 MB. Use a smaller one.' }, values: flatten(values) };
+      return { errors: { photo: 'That photo is larger than 4 MB. Use a smaller one.' }, values: flatten(values) };
     }
     if (!SUPPORTED_MIME.includes(file.type)) {
       return { errors: { photo: 'Use a JPEG, PNG or WebP photo.' }, values: flatten(values) };
@@ -67,21 +67,32 @@ export async function createFoundAction(_prev: FormState, formData: FormData): P
   if (photo) {
     const fileName = `${row.ref_code}-1.${photo.extension}`;
     const alt = `Photo of ${values.title}`;
-    if (storageConfigured()) {
-      // Bucket first: keeps the database small and the photo on Supabase's CDN.
-      const path = objectPath(row.ref_code, fileName);
-      await uploadPhoto(path, photo.buffer, photo.mime);
-      await q(
-        `insert into item_photos (item_id, file_name, mime, alt_text, storage_path)
-         values ($1, $2, $3, $4, $5)`,
-        [row.id, fileName, photo.mime, alt, path],
-      );
-    } else {
-      await q(
-        `insert into item_photos (item_id, file_name, mime, alt_text, data)
-         values ($1, $2, $3, $4, $5)`,
-        [row.id, fileName, photo.mime, alt, photo.buffer],
-      );
+    try {
+      if (storageConfigured()) {
+        // Bucket first: keeps the database small and the photo off the function.
+        const path = objectPath(row.ref_code, fileName);
+        await uploadPhoto(path, photo.buffer, photo.mime);
+        await q(
+          `insert into item_photos (item_id, file_name, mime, alt_text, storage_path)
+           values ($1, $2, $3, $4, $5)`,
+          [row.id, fileName, photo.mime, alt, path],
+        );
+      } else {
+        await q(
+          `insert into item_photos (item_id, file_name, mime, alt_text, data)
+           values ($1, $2, $3, $4, $5)`,
+          [row.id, fileName, photo.mime, alt, photo.buffer],
+        );
+      }
+    } catch (error) {
+      // Do not leave a listing behind with no photo and no explanation.
+      console.error('[photo] store failed:', (error as Error).message);
+      await q('delete from items where id = $1', [row.id]).catch(() => undefined);
+      return {
+        errors: { photo: 'The photo could not be saved, so nothing was published. Try again with a smaller photo, or publish without one.' },
+        values: flatten(values),
+        error: 'Photo upload failed.',
+      };
     }
   }
 

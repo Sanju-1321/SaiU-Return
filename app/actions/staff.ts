@@ -27,15 +27,19 @@ export async function decideClaimAction(formData: FormData) {
 
   if (decision === 'approve') {
     const code = randomCode(6);
-    await q(
-      "update claims set status = 'approved', decided_at = now(), decided_by = $1, handover_code = $2 where id = $3",
+    // Conditional on the claim still being open: two staff on two tabs must not
+    // both approve, and the unique index backs this up.
+    const approved = await one<{ id: string }>(
+      `update claims set status = 'approved', decided_at = now(), decided_by = $1, handover_code = $2
+        where id = $3 and status in ('submitted','under_review') returning id`,
       [user.id, code, claim.id],
     );
-    // Close the other claims on this item with a reason, so nobody waits on an
+    if (!approved) redirect(`/staff/items/${ref}?error=claim_closed`);
+    // Close every other claim on this item with a reason, so nobody waits on an
     // item that has already gone.
     await q(
       `update claims set status = 'rejected', decided_at = now(), decided_by = $1, reason_code = 'already_claimed'
-        where item_id = $2 and id <> $3 and status in ('submitted','under_review')`,
+        where item_id = $2 and id <> $3 and status in ('submitted','under_review','approved')`,
       [user.id, item.id, claim.id],
     );
     await q("update items set status = 'claim_approved' where id = $1", [item.id]);
@@ -85,7 +89,7 @@ export async function confirmHandoverAction(formData: FormData) {
     redirect(`/staff/items/${ref}?error=code_mismatch`);
   }
 
-  await q("update claims set status = 'handover_confirmed', recovered_at = now() where id = $1", [claim.id]);
+  await q("update claims set status = 'handover_confirmed', recovered_at = now(), handover_code = null where id = $1", [claim.id]);
   await q("update items set status = 'recovered', recovered_at = now() where id = $1", [item.id]);
   await emit(EVENTS.handoverConfirmed, { itemId: item.id, claimId: claim.id, actorId: user.id });
   await audit({ actorId: user.id, actorEmail: user.email, action: 'handover_confirmed', target: `${ref}/${claim.ref_code}` });

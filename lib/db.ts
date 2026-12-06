@@ -19,8 +19,8 @@ export function describeUrlProblem(raw: string): string | null {
   if (/^["'`]|["'`]$/.test(value)) return 'it starts or ends with a quote. Paste the value without quotes.';
   if (/\s/.test(value)) return 'it contains a space or a line break. Paste it as one line.';
   if (!/^postgres(ql)?:\/\//i.test(value)) return 'it must start with postgresql://';
-  if (/\[/.test(value) || /\]/.test(value)) {
-    return 'the placeholder is still in it — replace [YOUR-DATABASE-PASSWORD] with your real password.';
+  if (/\[|\]|<|>/.test(value)) {
+    return 'a placeholder is still in it — replace [YOUR-DATABASE-PASSWORD] or <password> with the real password.';
   }
   if (/%/.test(value) && /%(?![0-9A-Fa-f]{2})/.test(value)) {
     return 'it contains a % that is not valid percent-encoding (use %25 for a literal %).';
@@ -57,12 +57,17 @@ async function createDb(): Promise<Db> {
       );
     }
     const { Pool } = await import('pg');
-    const needsSsl = /sslmode=require|supabase/.test(url);
+    // node-postgres lets an explicit `ssl` option override the URL's sslmode,
+    // so the parameter is stripped here and TLS is set once, deliberately.
+    const needsSsl = /sslmode=require|sslmode=verify|supabase|pooler/.test(url);
+    const connectionString = url.replace(/([?&])sslmode=[^&]*/i, '$1').replace(/[?&]$/, '');
     const pool = new Pool({
-      connectionString: url,
-      max: Number(process.env.PGPOOL_MAX ?? 4),
+      connectionString,
+      // One connection per function instance is what a transaction pooler
+      // wants; a bigger pool multiplies the connections Vercel opens.
+      max: Number(process.env.PGPOOL_MAX ?? 1),
       idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 15_000,
       ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
     });
     pool.on('error', (err) => console.error('[db] pool error', err.message));
@@ -77,6 +82,13 @@ async function createDb(): Promise<Db> {
   // No DATABASE_URL. On a laptop or in tests that is fine: an embedded Postgres
   // (WASM) runs in .data/. On a serverless host there is no writable disk, so
   // fail with a message that says what to do instead of an EROFS from PGlite.
+  // PGlite writes to disk; there is no writable disk on a serverless host, and a
+  // deployment that silently ran on it would look fine and lose every write.
+  // Setting PGLITE_DIR explicitly is a deliberate opt-in (a container with a
+  // volume, or a local production build) and is allowed, with a warning.
+  if (process.env.NODE_ENV === 'production' && process.env.PGLITE_DIR) {
+    console.warn('[db] running on embedded PGlite in production — fine only if the directory is a real volume.');
+  }
   if (process.env.NODE_ENV === 'production' && !process.env.PGLITE_DIR) {
     throw new Error(
       'DATABASE_URL is not set for this deployment. Vercel has no writable disk, so the embedded ' +

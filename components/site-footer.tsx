@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { PackageSearch } from 'lucide-react';
 
-const build = process.env.NEXT_PUBLIC_BUILD_STAMP || 'v2.0.0 · 2026-12-06';
+const build = process.env.NEXT_PUBLIC_BUILD_STAMP || 'v2.1.0 · 2026-12-06 19:40 IST';
 
 export function SiteFooter() {
   return (

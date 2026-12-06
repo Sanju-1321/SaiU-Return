@@ -28,6 +28,17 @@ const body = localFont({
   adjustFontFallback: 'Arial',
 });
 
+/** A bare host or a trailing slash in NEXT_PUBLIC_SITE_URL must not 500 the site. */
+function siteUrl(): URL {
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').trim();
+  try {
+    return new URL(raw.includes('://') ? raw : `https://${raw}`);
+  } catch {
+    console.error(`[config] NEXT_PUBLIC_SITE_URL is not a valid URL: "${raw}" — falling back to localhost.`);
+    return new URL('http://localhost:3000');
+  }
+}
+
 export const metadata: Metadata = {
   title: {
     default: 'SaiU Return — Sai University lost and found',
@@ -35,7 +46,7 @@ export const metadata: Metadata = {
   },
   description:
     'The campus lost and found that actually works. Hand in what you found, claim what is yours, collect it at the desk.',
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+  metadataBase: siteUrl(),
   openGraph: {
     title: 'SaiU Return',
     description: 'Sai University lost and found. Lost it? We probably have it.',

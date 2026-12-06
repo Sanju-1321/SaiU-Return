@@ -35,7 +35,11 @@ export function SignInForm({ domains, next }: { domains: string[]; next: string 
           />
         </div>
         <p className="text-[12px] text-muted">
-          Only {domains.map((d) => `@${d}`).join(' and ')} addresses work. That is what keeps claims accountable.
+          {/* A wildcard entry reads as prose, not as a glob. */}
+          {domains.length
+            ? `Works with ${domains.map((d) => (d.startsWith('*.') ? `any @…${d.slice(1)} school address` : `@${d}`)).join(' and ')}.`
+            : 'Sign-in is not configured yet — ask the admin to set ALLOWED_EMAIL_DOMAINS.'}
+          {' '}That is what keeps claims accountable.
         </p>
       </div>
       <SubmitButton size="lg" className="w-full">

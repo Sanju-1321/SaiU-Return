@@ -86,7 +86,9 @@ const SUPPORTED: Record<string, (b: Buffer) => Buffer> = {
 };
 
 export const SUPPORTED_MIME = Object.keys(SUPPORTED);
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+// Vercel rejects a server-action body over ~4.5 MB before our code runs, so the
+// limit is set below that rather than pretending 5 MB works.
+export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
 export type CleanPhoto = { buffer: Buffer; mime: string; extension: string };
 

@@ -7,6 +7,7 @@ import { sendMail, signInMessage } from './mail';
 import {
   defaultDomains,
   describeDomains,
+  domainConfig,
   domainOf,
   isAllowedEmail as isAllowedEmailIn,
   normaliseEmail,
@@ -19,7 +20,23 @@ export const SESSION_COOKIE = 'saiu_session';
 export type Role = 'student' | 'staff' | 'admin';
 export type SessionUser = { id: string; email: string; name: string; role: Role };
 
-const secret = () => process.env.SESSION_SECRET || 'dev-only-secret-change-me';
+/**
+ * Sessions and sign-in codes are keyed on this. A blank value would make every
+ * stored hash reproducible, so in production it must be a real secret.
+ */
+const secret = () => {
+  const value = process.env.SESSION_SECRET;
+  if (!value || value.length < 32) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'SESSION_SECRET is missing or shorter than 32 characters. Run `openssl rand -base64 32` and set it ' +
+          'in Vercel → Settings → Environment Variables, then redeploy.',
+      );
+    }
+    return 'dev-only-secret-change-me';
+  }
+  return value;
+};
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 const tokenHash = (token: string) => sha256(`${token}.${secret()}`);
 const codeHash = (email: string, code: string) => sha256(`${email}:${code}:${secret()}`);
@@ -47,12 +64,20 @@ export function roleForEmail(email: string): Role {
 export async function currentUser(): Promise<SessionUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const row = await one<{ id: string; email: string; name: string; role: Role; suspended_at: string | null }>(
-    `select u.id, u.email, u.name, u.role, u.suspended_at
-       from sessions s join users u on u.id = s.user_id
-      where s.token_hash = $1 and s.expires_at > now()`,
-    [tokenHash(token)],
-  );
+  // A database blip must not take the whole site down: an anonymous visitor is
+  // a safe degradation, a 500 on every page is not.
+  let row: { id: string; email: string; name: string; role: Role; suspended_at: string | null } | null = null;
+  try {
+    row = await one(
+      `select u.id, u.email, u.name, u.role, u.suspended_at
+         from sessions s join users u on u.id = s.user_id
+        where s.token_hash = $1 and s.expires_at > now()`,
+      [tokenHash(token)],
+    );
+  } catch (error) {
+    console.error('[auth] session lookup failed:', (error as Error).message);
+    return null;
+  }
   if (!row || row.suspended_at) return null;
   return { id: row.id, email: row.email, name: row.name, role: row.role };
 }
@@ -119,15 +144,32 @@ async function recentCount(column: 'email' | 'ip', value: string, minutes = 60) 
 export async function requestOtp(emailInput: string, ip: string) {
   const email = normaliseEmail(emailInput);
   if (!isAllowedEmail(email)) {
+    const config = domainConfig();
+    const allowed = describeDomains(config.domains).join(' or ');
+    const typed = domainOf(email) || 'that address';
+    console.warn(`[auth] refused sign-in for @${typed}; allowed: ${config.domains.join(', ')}`);
     return {
       ok: false as const,
-      error: `Use your university email (${describeDomains(allowedDomains()).join(' or ')}).`,
+      error: config.configured
+        ? `@${typed} is not allowed. Sign in with ${allowed}. If your address is on a school subdomain like scds., the admin needs to add *.saiuniversity.edu.in to ALLOWED_EMAIL_DOMAINS.`
+        : `Sign-in is not configured yet: ALLOWED_EMAIL_DOMAINS is unset, so only ${allowed} works. The admin must set it to "saiuniversity.edu.in,*.saiuniversity.edu.in" in Vercel and redeploy.`,
     };
+  }
+  const last = await one<{ seconds: number }>(
+    `select extract(epoch from (now() - max(created_at)))::int as seconds
+       from otp_codes where email = $1`,
+    [email],
+  );
+  const cooldown = 20;
+  if (last?.seconds !== null && last?.seconds !== undefined && last.seconds < cooldown) {
+    return { ok: false as const, error: `A code was just sent. Wait ${cooldown - last.seconds} seconds, then ask again.` };
   }
   if ((await recentCount('email', email)) >= 5) {
     return { ok: false as const, error: 'Too many codes for this address. Try again in an hour.' };
   }
-  if (ip !== 'unknown' && (await recentCount('ip', ip)) >= 20) {
+  // A whole campus can share one public IP, so the network cap is generous; the
+  // per-address limits above are what actually stop abuse.
+  if (ip !== 'unknown' && (await recentCount('ip', ip)) >= 200) {
     return { ok: false as const, error: 'Too many codes from this network. Try again in an hour.' };
   }
 
@@ -141,16 +183,27 @@ export async function requestOtp(emailInput: string, ip: string) {
   ]);
   await emit(EVENTS.otpRequested, { props: { domain: domainOf(email) } });
 
-  const delivered = await sendMail({ to: email, ...signInMessage(code, retention.otpMinutes) });
-  // Explicit opt-in only. DEV_OTP is never set on a public deployment; the
-  // verify screen labels the code as demo mode when it is.
-  const showOnScreen = process.env.DEV_OTP === '1';
-  if (showOnScreen) {
-    if (process.env.NODE_ENV === 'production') {
-      console.warn('[security] DEV_OTP=1 with NODE_ENV=production — sign-in codes are visible on screen. Unset it.');
-    }
-    console.log(`[dev] sign-in code for ${email}: ${code}`);
+  let delivered: { delivered: boolean; transport: string };
+  try {
+    delivered = await sendMail({ to: email, ...signInMessage(code, retention.otpMinutes) });
+  } catch (error) {
+    // Roll the row back so a mail outage does not burn the hourly quota.
+    await q('delete from otp_codes where email = $1 and consumed_at is null', [email]).catch(() => undefined);
+    console.error('[mail] delivery failed:', (error as Error).message);
+    return {
+      ok: false as const,
+      error: 'We could not send the code just now. Try again in a minute, or ask the desk for help.',
+    };
   }
+
+  // Demo mode is opt-in and loud: it is never set in .env.example, the app
+  // logs an error when it is combined with NODE_ENV=production, and /api/health
+  // lists it as a problem.
+  const showOnScreen = process.env.DEV_OTP === '1';
+  if (process.env.DEV_OTP === '1' && process.env.NODE_ENV === 'production') {
+    console.error('[security] DEV_OTP is set on a production deployment and is being ignored. Unset it.');
+  }
+  if (showOnScreen) console.log(`[dev] sign-in code for ${email}: ${code}`);
 
   return {
     ok: true as const,
@@ -161,6 +214,10 @@ export async function requestOtp(emailInput: string, ip: string) {
 
 export async function verifyOtp(emailInput: string, code: string) {
   const email = normaliseEmail(emailInput);
+  if (!isAllowedEmail(email)) {
+    return { ok: false as const, error: 'That address is not allowed to sign in.' };
+  }
+
   const row = await one<{ id: string; code_hash: string; expires_at: string; attempts: number }>(
     `select id, code_hash, expires_at, attempts from otp_codes
       where email = $1 and consumed_at is null
@@ -177,21 +234,26 @@ export async function verifyOtp(emailInput: string, code: string) {
 
   await q('update otp_codes set attempts = attempts + 1 where id = $1', [row.id]);
   if (codeHash(email, String(code ?? '').trim()) !== row.code_hash) {
-    return { ok: false as const, error: 'That code does not match. Check the six digits.' };
+    return { ok: false as const, error: 'That code does not match. Check the six digits and try again.' };
   }
 
-  await q('update otp_codes set consumed_at = now() where email = $1 and consumed_at is null', [email]);
+  // Claim the row atomically: two parallel submits of the same code must not
+  // both produce a session.
+  const claimed = await one<{ id: string }>(
+    'update otp_codes set consumed_at = now() where id = $1 and consumed_at is null returning id',
+    [row.id],
+  );
+  if (!claimed) return { ok: false as const, error: 'That code was already used. Ask for a new one.' };
 
   const role = roleForEmail(email);
+  // An admin's explicit change (role_override) is authoritative; otherwise the
+  // environment lists decide, so removing an address from ADMIN_EMAILS really
+  // does revoke it on the next sign-in.
   const user = await one<{ id: string; suspended_at: string | null }>(
     `insert into users (email, role, verified_at) values ($1, $2, now())
        on conflict (email) do update set
          verified_at = coalesce(users.verified_at, now()),
-         role = case
-                  when users.role = 'admin' then 'admin'
-                  when users.role = 'staff' and excluded.role = 'student' then 'staff'
-                  else excluded.role
-                end
+         role = coalesce(users.role_override, excluded.role)
        returning id, suspended_at`,
     [email, role],
   );

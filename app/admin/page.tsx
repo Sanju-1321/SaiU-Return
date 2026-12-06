@@ -17,11 +17,11 @@ import { ROLE_LABEL, STATUS_LABEL } from '@/lib/copy';
 import { retention } from '@/lib/retention';
 import {
   adminDecideClaimAction, adminDeleteItemAction, adminDeleteUserAction, adminRunRetentionAction,
-  adminSetItemStatusAction, adminSetRoleAction, adminToggleSuspendAction,
+  adminSetItemStatusAction, adminSetRoleAction, adminToggleSensitiveAction, adminToggleSuspendAction,
 } from '@/app/actions/admin';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Admin console' };
+export const metadata = { title: 'Admin console', robots: { index: false, follow: false } };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -224,10 +224,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                       </form>
                     </td>
                     <td className="px-3 py-3">
-                      <form action={adminDeleteItemAction}>
-                        <input type="hidden" name="ref" value={item.ref_code} />
-                        <Button type="submit" size="sm" variant="outline" className="text-danger hover:border-danger hover:text-danger"><Trash2 className="size-3.5" /> Delete</Button>
-                      </form>
+                      <div className="flex flex-wrap gap-1.5">
+                        <form action={adminToggleSensitiveAction}>
+                          <input type="hidden" name="ref" value={item.ref_code} />
+                          <Button type="submit" size="sm" variant="ghost">
+                            {item.sensitive_hidden_photo ? 'Show photo' : 'Hide photo'}
+                          </Button>
+                        </form>
+                        <form action={adminDeleteItemAction}>
+                          <input type="hidden" name="ref" value={item.ref_code} />
+                          <Button type="submit" size="sm" variant="outline" className="text-danger hover:border-danger hover:text-danger"><Trash2 className="size-3.5" /> Delete</Button>
+                        </form>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -265,9 +273,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                     {c.extra_proof && <p className="text-[11px] text-muted">+ {c.extra_proof}</p>}
                     {c.reason_code && <p className="text-[11px] text-danger">{c.reason_code}</p>}
                   </td>
-                  <td className="px-3 py-3 font-mono text-[12px]">
-                    {c.handover_code ?? '—'}
-                    <p className="text-[10px] text-muted">{c.handover_code_seen_at ? 'seen' : 'unseen'}</p>
+                  <td className="px-3 py-3 text-[12px] text-ink-soft">
+                    {c.handover_code ? 'issued' : '—'}
+                    <p className="text-[10px] text-muted">{c.handover_code_seen_at ? 'seen by claimant' : c.handover_code ? 'not seen yet' : ''}</p>
                   </td>
                   <td className="px-3 py-3">
                     <form action={adminDecideClaimAction} className="flex flex-wrap gap-1.5">

@@ -87,7 +87,7 @@ Full walkthrough in [DEPLOY.md](DEPLOY.md). The short version:
 | :--- | :--- |
 | `npm run dev` | Dev server |
 | `npm run build` | Production build |
-| `npm test` | 29 tests: public projection, photo stripping, validation, retention, import guards, real SQL against the schema |
+| `npm test` | 55 tests: public projection, photo stripping, validation, retention, import guards, real SQL against the schema |
 | `npm run db:migrate` | Apply `supabase/schema.sql` |
 | `npm run db:seed` | Load `supabase/seed.sql` (idempotent) |
 | `npm run typecheck` | `tsc --noEmit` |
@@ -114,8 +114,10 @@ Full walkthrough in [DEPLOY.md](DEPLOY.md). The short version:
   imports it.
 - A sensitive item renders no photo anywhere; `/api/media/[id]` refuses it at
   the SQL level, so there is no reachable URL.
-- The handover code is shown once, on the claimant's own screen; a reload masks
-  it.
+- The handover code is never in server-rendered HTML. It is released by a POST
+  from the claimant's own screen, painted client-side, and marked seen in the
+  same statement — so a prefetch, a reload, a staff member opening the claim or
+  a screenshot of the page cannot leak or burn it.
 - Photos are rebuilt without EXIF/GPS/XMP before they are stored (pure
   TypeScript, tested on JPEG, PNG and WebP), then uploaded to a private
   Supabase Storage bucket (`item-photos`) and streamed through

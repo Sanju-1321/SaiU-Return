@@ -9,7 +9,7 @@ import { fmtDate } from '@/lib/format';
 import { site } from '@/lib/copy';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Your claims' };
+export const metadata = { title: 'Your claims', robots: { index: false, follow: false } };
 
 export default async function ClaimsPage() {
   const user = await requireUser('/claims');

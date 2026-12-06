@@ -8,7 +8,7 @@ account, both free tiers are enough.
 1. <https://supabase.com/dashboard> → **New project**. Region: **Mumbai
    (ap-south-1)** for an Indian campus.
 2. Save the database password somewhere safe.
-3. **SQL Editor** → paste all of `supabase/schema.sql` → **Run**.
+3. **SQL Editor** → paste all of `supabase/schema.sql` → **Run**. It is idempotent: run it again after every update, because it also carries the upgrade statements that add new columns, indexes and the photo bucket to a database created by an older version.
 4. Same again with `supabase/seed.sql` if you want the demo board. Skip it for a
    clean launch and add your own backlog from the desk screen.
 5. The demo listings get their images from `npm run db:photos` (see 3b). Without
@@ -48,7 +48,9 @@ In Vercel → your project → **Settings → Environment Variables**, add:
 | `CRON_SECRET` | `openssl rand -hex 24` — protects the retention job |
 | `DESK_NAME` | e.g. `Main Security Desk (Student Union 104)` |
 
-Do **not** set `DEV_OTP` in production: it prints and displays sign-in codes.
+Do **not** set `DEV_OTP` in production: it prints and displays sign-in codes. `/api/health` lists it, a missing `SESSION_SECRET`, a missing mail transport and a missing `DATABASE_URL` under `problems`, so a misconfiguration is visible without reading logs.
+
+After adding or changing any variable, **redeploy** — Vercel does not apply new values to an existing deployment.
 
 ## 3b. Photo storage bucket
 

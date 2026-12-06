@@ -10,16 +10,35 @@
  * A bare entry never matches a subdomain, and a wildcard never matches the bare
  * domain, so the list means exactly what it says.
  */
+/** One entry, normalised: no leading @, no quotes, no trailing dot, lowercase. */
+export function normaliseDomainEntry(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^["']+|["']+$/g, '')
+    .replace(/^@+/, '')
+    .replace(/\.+$/, '');
+}
+
 export function parseDomains(raw: string | undefined): string[] {
   return (raw ?? '')
     .split(',')
-    .map((s) => s.trim().toLowerCase())
+    .map(normaliseDomainEntry)
     .filter(Boolean);
 }
 
-export const defaultDomains = () => parseDomains(process.env.ALLOWED_EMAIL_DOMAINS) .length
-  ? parseDomains(process.env.ALLOWED_EMAIL_DOMAINS)
-  : ['saiuniversity.edu.in'];
+/**
+ * The effective allow-list. A missing or unparseable variable is a
+ * configuration error, not a policy: say so loudly (the sign-in error and
+ * /api/health both name it) instead of quietly refusing every school address.
+ */
+export function domainConfig() {
+  const configured = parseDomains(process.env.ALLOWED_EMAIL_DOMAINS);
+  if (configured.length) return { domains: configured, configured: true as const };
+  return { domains: ['saiuniversity.edu.in'], configured: false as const };
+}
+
+export const defaultDomains = () => domainConfig().domains;
 
 export const normaliseEmail = (email: string) => String(email ?? '').trim().toLowerCase();
 

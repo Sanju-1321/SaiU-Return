@@ -6,7 +6,9 @@ const ZONE_VALUES: readonly string[] = ZONES;
 export type FieldErrors = Record<string, string>;
 
 const text = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+/** Today in India — a report filed at 1 am IST is not "tomorrow". */
+export const todayIso = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 function isDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -53,8 +55,8 @@ export function validateFound(form: FormData | Record<string, unknown>) {
   if (!CATEGORY_VALUES.includes(values.category)) errors.category = 'Choose a category.';
   if (!ZONE_VALUES.includes(values.zone)) errors.zone = 'Choose where you found it.';
   len(errors, 'spot', values.spot, { max: 80, label: 'The exact spot' });
-  if (!isDate(values.event_date)) errors.event_date = 'Use a date in dd/mm/yyyy form.';
-  else if (values.event_date > todayIso()) errors.event_date = 'Use a date today or earlier.';
+  if (!isDate(values.event_date)) errors.event_date = 'Pick a date, or type it as dd/mm/yyyy.';
+  else if (values.event_date > todayIso()) errors.event_date = 'That date is in the future — use today or earlier.';
   len(errors, 'public_description', values.public_description, {
     min: 10, max: 600, label: 'The description',
     hint: 'Describe it in a line or two — colour, size, anything on it. Keep serial numbers out.',
@@ -94,8 +96,8 @@ export function validateLost(form: FormData | Record<string, unknown>) {
   len(errors, 'title', values.title, { min: 3, max: 90, label: 'A short title', hint: 'Give it a short title, like "Blue steel water bottle".' });
   if (!CATEGORY_VALUES.includes(values.category)) errors.category = 'Choose a category.';
   if (!ZONE_VALUES.includes(values.zone)) errors.zone = 'Choose where you last had it.';
-  if (!isDate(values.event_date)) errors.event_date = 'Use a date in dd/mm/yyyy form.';
-  else if (values.event_date > todayIso()) errors.event_date = 'Use a date today or earlier.';
+  if (!isDate(values.event_date)) errors.event_date = 'Pick a date, or type it as dd/mm/yyyy.';
+  else if (values.event_date > todayIso()) errors.event_date = 'That date is in the future — use today or earlier.';
   len(errors, 'public_description', values.public_description, {
     min: 10, max: 600, label: 'The description',
     hint: 'Describe it so a finder recognises it. Leave out serial numbers and ID details.',

@@ -79,7 +79,7 @@ export function FoundForm({ today }: { today: string }) {
         <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-muted">2 · Photo and proof</legend>
 
         <div className="space-y-1.5">
-          <Label htmlFor="photo">Photo <span className="font-normal text-muted">(optional, up to 5 MB)</span></Label>
+          <Label htmlFor="photo">Photo <span className="font-normal text-muted">(optional, up to 4 MB)</span></Label>
           <label
             htmlFor="photo"
             className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-line-strong bg-canvas px-4 py-4 transition-colors hover:border-primary hover:bg-primary-wash"
@@ -87,7 +87,7 @@ export function FoundForm({ today }: { today: string }) {
             <span className="grid size-10 place-items-center rounded-lg bg-primary-wash text-primary"><ImagePlus className="size-5" /></span>
             <span className="text-sm">
               <span className="font-semibold text-ink">{photoName || 'Take or choose a photo'}</span>
-              <span className="block text-[12px] text-muted">JPEG, PNG or WebP · 5 MB max</span>
+              <span className="block text-[12px] text-muted">JPEG, PNG or WebP · 4 MB max</span>
             </span>
           </label>
           <input

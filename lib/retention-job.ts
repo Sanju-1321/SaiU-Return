@@ -1,5 +1,6 @@
 import { q } from './db';
 import { retention } from './retention';
+import { removePhoto } from './storage';
 
 /** The deletion job the published retention page promises. Vercel Cron calls
  *  it nightly through /api/cron/retention; the admin console can run it now. */
@@ -12,12 +13,22 @@ export async function runRetention() {
     `delete from items where status = 'expired' and expires_at < now() - ($1 || ' days')::interval returning id`,
     [String(retention.expiredGraceDays)],
   );
-  const photos = await q<{ id: string }>(
-    `delete from item_photos p using items i
-      where p.item_id = i.id and i.recovered_at is not null
-        and i.recovered_at < now() - ($1 || ' days')::interval returning p.id`,
+  // Collect the object paths first: the bucket has to be emptied too, or the
+  // "photos are deleted after N days" promise is only true for the database.
+  const photoRows = await q<{ id: string; storage_path: string | null }>(
+    `select p.id, p.storage_path from item_photos p join items i on i.id = p.item_id
+      where i.recovered_at is not null and i.recovered_at < now() - ($1 || ' days')::interval`,
     [String(retention.photoAfterRecoveryDays)],
   );
+  for (const photo of photoRows) {
+    if (photo.storage_path) await removePhoto(photo.storage_path).catch(() => undefined);
+  }
+  const photos = photoRows.length
+    ? await q<{ id: string }>(
+        `delete from item_photos where id = any($1::uuid[]) returning id`,
+        [photoRows.map((p) => p.id)],
+      )
+    : [];
   const lost = await q<{ id: string }>(
     `delete from items where type = 'lost' and status = 'available'
       and created_at < now() - ($1 || ' days')::interval returning id`,

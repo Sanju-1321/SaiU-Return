@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { one } from '@/lib/db';
 import { downloadPhoto } from '@/lib/storage';
+import { currentUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,19 +15,27 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!UUID.test(id)) return new NextResponse('Not found', { status: 404 });
 
+  // Desk staff and admins may see a hidden photo (they are deciding a claim on
+  // it); the public never can.
+  const user = await currentUser();
+  const privileged = user?.role === 'staff' || user?.role === 'admin';
+
   const row = await one<{ mime: string; data: Buffer | null; storage_path: string | null }>(
     `select p.mime, p.data, p.storage_path from item_photos p
        join items i on i.id = p.item_id
       where p.id = $1
-        and i.status in ('available','claim_pending','claim_approved','recovered','expired')
-        and i.sensitive_hidden_photo = false`,
-    [id],
+        and i.status in ('available','claim_pending','claim_approved','recovered','expired','quarantined')
+        and ($2 or i.sensitive_hidden_photo = false)`,
+    [id, privileged],
   );
   if (!row) return new NextResponse('Not found', { status: 404 });
 
+  // Five minutes, not a week: a photo that is replaced, purged after recovery
+  // or flipped to hidden must stop being served promptly. `?v=` in the URL
+  // busts the cache immediately when an image changes.
   const headers = {
     'Content-Type': row.mime,
-    'Cache-Control': 'public, max-age=604800, immutable',
+    'Cache-Control': privileged ? 'private, no-store' : 'public, max-age=300, stale-while-revalidate=86400',
     'X-Content-Type-Options': 'nosniff',
   };
 

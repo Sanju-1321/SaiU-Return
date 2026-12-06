@@ -11,6 +11,7 @@ export async function sendMail(message: Message): Promise<{ delivered: boolean; 
   if (process.env.RESEND_API_KEY) {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
         'Content-Type': 'application/json',
@@ -33,6 +34,15 @@ export async function sendMail(message: Message): Promise<{ delivered: boolean; 
     return { delivered: true, transport: 'smtp' };
   }
 
+  // No transport on a real deployment means nobody can sign in, so fail loudly
+  // rather than pretend the mail went out. DEV_OTP=1 is the documented local
+  // opt-in (a production build on a laptop) and keeps console delivery working.
+  if (process.env.NODE_ENV === 'production' && process.env.DEV_OTP !== '1') {
+    throw new Error(
+      'No mail transport configured. Set RESEND_API_KEY (or SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS) ' +
+        'in Vercel → Settings → Environment Variables, then redeploy.',
+    );
+  }
   console.log(`\n[mail:console] to=${message.to}\n  ${message.subject}\n  ${message.text.replace(/\n/g, '\n  ')}\n`);
   return { delivered: false, transport: 'console' };
 }
