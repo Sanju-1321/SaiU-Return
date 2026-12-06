@@ -1,15 +1,24 @@
 # Postman suite
 
-`saiureturn.postman_collection.json` — 20 requests over everything SaiU Return
-exposes on plain HTTP: health, pages, media, route guards, the cron endpoint and
-the security headers.
+`SaiU-Return.postman_collection.json` — 26 requests, 60 assertions over
+everything SaiU Return exposes on plain HTTP: health, pages, media, route guards,
+the cron endpoint, the sign-in surface, and the Supabase boundary (direct
+PostgREST reads with the publishable key must return nothing).
+
+Companion files:
+
+- `SaiU-Return.postman_environment.json` — fill `anonKey` (publishable key) and
+  `cronSecret` to run everything.
+- `MAPPING.md` — request-by-request equivalents of the LnF collection, including
+  which of its RPC calls have no counterpart here and why.
 
 ## Run it
 
 ```bash
-# Postman: Import → File → choose the collection, set `baseUrl`, then Run.
+# Postman: Import the collection + the environment, fill anonKey/cronSecret, Run.
 # Or headless:
 npx newman run postman/SaiU-Return.postman_collection.json \
+  -e postman/SaiU-Return.postman_environment.json \
   --env-var baseUrl=https://saiureturn.vercel.app
 ```
 
@@ -33,6 +42,7 @@ Variables (collection → Variables):
 | 4 · Guards | `/staff`, `/admin`, `/claims`, `/report/found` redirect anonymous visitors to `/auth/signin?next=…` instead of rendering a shell |
 | 5 · Cron | retention refuses anonymous and wrong-secret calls; with `cronSecret` it returns what it deleted |
 | 6 · Sign-in | the form is reachable, names the allowed domains, has no password field, and `/auth/verify` without an email bounces back |
+| 7 · Supabase boundary | with the publishable key, `items`, `claims` (answer + handover code), `item_photos` and `users` all come back empty, and the RPCs LnF exposes (`board_stats`, `search_items`, `staff_decide_claim`) return 404 here |
 
 ## The honest limitation
 

@@ -24,6 +24,14 @@
     {
       "key": "expectConfigured",
       "value": "true"
+    },
+    {
+      "key": "supabaseUrl",
+      "value": "https://eyuedurzdrgnyjzukulj.supabase.co"
+    },
+    {
+      "key": "anonKey",
+      "value": ""
     }
   ],
   "protocolProfileBehavior": {
@@ -745,6 +753,403 @@
           ],
           "protocolProfileBehavior": {
             "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 \u00b7 Supabase boundary (direct PostgREST)",
+      "description": "Same idea as the LnF collection: prove an anonymous caller holding the publishable key cannot read a table or call a function. SaiU Return enables RLS on every table with no policies and exposes no RPCs, so these must be empty or refused.",
+      "item": [
+        {
+          "name": "items are not readable directly",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{anonKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/items?select=id&limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{supabaseUrl}}",
+                "rest",
+                "v1",
+                "items"
+              ]
+            },
+            "description": "RLS deny-all: the publishable key must return [] here."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('supabaseUrl') || !pm.variables.get('anonKey')) {",
+                  "  pm.test('skipped: set supabaseUrl and anonKey to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('not readable or empty', () => {",
+                  "    pm.expect([200, 401, 403, 404]).to.include(pm.response.code);",
+                  "    if (pm.response.code === 200) {",
+                  "      pm.expect(JSON.parse(pm.response.text() || '[]').length, 'a row reached an anonymous caller').to.eql(0);",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "claims are not readable directly",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{anonKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/claims?select=answer,handover_code&limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{supabaseUrl}}",
+                "rest",
+                "v1",
+                "claims"
+              ]
+            },
+            "description": "The answer and the handover code must never come back this way."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('supabaseUrl') || !pm.variables.get('anonKey')) {",
+                  "  pm.test('skipped: set supabaseUrl and anonKey to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('not readable or empty', () => {",
+                  "    pm.expect([200, 401, 403, 404]).to.include(pm.response.code);",
+                  "    if (pm.response.code === 200) {",
+                  "      pm.expect(JSON.parse(pm.response.text() || '[]').length, 'a row reached an anonymous caller').to.eql(0);",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "photos are not readable directly",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{anonKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/item_photos?select=id&limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{supabaseUrl}}",
+                "rest",
+                "v1",
+                "item_photos"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('supabaseUrl') || !pm.variables.get('anonKey')) {",
+                  "  pm.test('skipped: set supabaseUrl and anonKey to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('not readable or empty', () => {",
+                  "    pm.expect([200, 401, 403, 404]).to.include(pm.response.code);",
+                  "    if (pm.response.code === 200) {",
+                  "      pm.expect(JSON.parse(pm.response.text() || '[]').length, 'a row reached an anonymous caller').to.eql(0);",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "accounts are not readable directly",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{anonKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/users?select=email&limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{supabaseUrl}}",
+                "rest",
+                "v1",
+                "users"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('supabaseUrl') || !pm.variables.get('anonKey')) {",
+                  "  pm.test('skipped: set supabaseUrl and anonKey to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('not readable or empty', () => {",
+                  "    pm.expect([200, 401, 403, 404]).to.include(pm.response.code);",
+                  "    if (pm.response.code === 200) {",
+                  "      pm.expect(JSON.parse(pm.response.text() || '[]').length, 'a row reached an anonymous caller').to.eql(0);",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "no board_stats RPC exists",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{anonKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/rpc/board_stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{supabaseUrl}}",
+                "rest",
+                "v1",
+                "rpc",
+                "board_stats"
+              ]
+            },
+            "description": "We publish no RPCs; LnF does. This documents the difference.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"p\": {}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('supabaseUrl') || !pm.variables.get('anonKey')) {",
+                  "  pm.test('skipped: set supabaseUrl and anonKey to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('no such function is exposed', () => pm.expect([404, 401, 403]).to.include(pm.response.code));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "no search_items RPC exists",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{anonKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/rpc/search_items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{supabaseUrl}}",
+                "rest",
+                "v1",
+                "rpc",
+                "search_items"
+              ]
+            },
+            "description": "Search happens in the app, not in Postgres.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"p\": {}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('supabaseUrl') || !pm.variables.get('anonKey')) {",
+                  "  pm.test('skipped: set supabaseUrl and anonKey to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('no such function is exposed', () => pm.expect([404, 401, 403]).to.include(pm.response.code));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "no staff_decide_claim RPC exists",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{anonKey}}"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{anonKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/rpc/staff_decide_claim",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "{{supabaseUrl}}",
+                "rest",
+                "v1",
+                "rpc",
+                "staff_decide_claim"
+              ]
+            },
+            "description": "Decisions are server actions with a staff session, not a callable function.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"p\": {}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('supabaseUrl') || !pm.variables.get('anonKey')) {",
+                  "  pm.test('skipped: set supabaseUrl and anonKey to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('no such function is exposed', () => pm.expect([404, 401, 403]).to.include(pm.response.code));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
           }
         }
       ]
