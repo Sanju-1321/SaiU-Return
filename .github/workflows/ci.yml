@@ -6,20 +6,19 @@ on:
   pull_request:
 
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
-      - name: Seed and boot check
-        run: |
-          npm run seed
-          PORT=3123 node server.js & SRV=$!
-          for i in $(seq 1 40); do curl -sf http://127.0.0.1:3123/healthz && break; sleep 0.5; done
-          curl -sf http://127.0.0.1:3123/ > /dev/null
-          curl -sf http://127.0.0.1:3123/browse > /dev/null
-          kill $SRV
+      - run: npm run build
+        env:
+          SESSION_SECRET: ci-only-secret
+          ALLOWED_EMAIL_DOMAINS: saiuniversity.edu.in
+          NEXT_TELEMETRY_DISABLED: '1'

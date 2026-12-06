@@ -1,6 +1,5 @@
 node_modules
-data
-.env
+.next
+.data
+.env*
 .git
-test
-*.log

@@ -1,67 +1,59 @@
 # Decisions
 
-Short records of the choices that shape the code, so the next person does not
-have to reverse-engineer them.
+## Next.js on Vercel, Postgres on Supabase
 
-## SQLite through `node-sqlite3-wasm`, not `better-sqlite3`
+The first version was Express + SQLite on a single box. Vercel has no writable
+disk, so the database had to move; Supabase Postgres is the natural partner.
+Server Components keep the privacy rule structural: the browser is never sent a
+row, only the projection the server chose to build.
 
-`better-sqlite3` needs a native build. It fails on a machine without a C++
-toolchain, and it failed in the environment this was built in. `node-sqlite3-wasm`
-is the same SQLite engine compiled to WebAssembly: no build step, identical SQL,
-a plain file on disk. Campus scale (thousands of rows, tens of writes a day) does
-not need anything more. Moving to Postgres later means rewriting `src/db.js` and
-nothing else.
+## Direct Postgres (`pg`), not `@supabase/supabase-js`
 
-## Server-rendered pages, no client framework
+The app needs joins, `count(*)`, conditional updates and transactions. Those are
+one SQL statement each with `pg`, and awkward chains of REST calls with the JS
+client. It also means the same code runs against embedded PGlite locally, so the
+test suite exercises the real schema instead of a mock.
 
-The product's core rule is that private verification data never reaches the
-browser. A server-rendered page makes that true by construction: the answer is
-never in the JSON, because there is no JSON. A single 4 KB script adds photo-size
-feedback and input tidying; everything works with JavaScript off.
+RLS is enabled on every table with no policies, so the direct connection (table
+owner) works while Supabase's public REST API sees nothing.
 
-## The public projection is one hand-written function
+## Photos in Postgres, not Storage
 
-`src/public-item.js` names every public field. No `{...row}` spread, ever: a
-spread fails open the day someone adds a `phone` column. The DTO also carries
-`photoAlts`, because alt text is written from the listing and carries no private
-data.
+`bytea` keeps one system of record, one backup, and one access rule: the
+`/api/media/[id]` route applies the sensitive-photo check in SQL. A public
+bucket would need a second permission model, and a hidden photo would still have
+a guessable URL. Trade-off: 5 MB per photo and a 500 MB free database — fine for
+a campus, and documented if it ever needs to move.
 
-## Staff access is a CLI command, not a UI toggle
+## One-time email code, our own table
 
-`npm run promote` is the only way to become staff. Staff see verification
-answers and can release items; a self-service toggle is a privilege-escalation
-path. The role is also re-applied from `STAFF_EMAILS` on every sign-in.
+Supabase Auth would work, but restricting sign-in to a university domain,
+attaching a role from an env allowlist, and showing the code on screen in demo
+mode are all easier to own than to configure. Six digits, ten minutes, five
+attempts, rate-limited per address and per IP.
 
-## Claims are decided by a human
+## Roles: student, staff, admin
 
-The claimant's answer is compared with the finder's by desk staff. Automatic
-string matching would either reject honest claimants who phrase things
-differently, or accept a guess. The answer is stored private, not hashed, for
-exactly this reason — hashing would make staff review impossible.
+`ADMIN_EMAILS` and `STAFF_EMAILS` set the floor on every sign-in, and an admin
+can raise anyone's role in the console. Roles only ever go up automatically — a
+student sign-in cannot demote a staff account.
 
-## Handover code shown once
+## The admin console is a page, not a separate app
 
-The code is generated at approval, shown on the claimant's own status page the
-first time they open it, and stored as `handover_code_seen_at`. The desk enters
-the code to confirm. A test asserts the code appears exactly once in the HTML
-and never on a second view, so a screenshot or a shared page cannot leak it.
+"Supreme authority everywhere" is one route with tabs over the same tables the
+public site uses: change any item status, force any claim decision, re-issue a
+handover code, change roles, suspend or delete accounts, read every event and
+audit line, run retention by hand. Every action writes to `audit_log` with the
+admin's email.
 
-## Photos are rebuilt, not re-encoded
+## No AI features
 
-The sanitiser walks the container format (JPEG segments, PNG chunks, WebP RIFF
-chunks) and drops metadata blocks, keeping the compressed image data byte for
-byte. No image library, no quality loss, no native dependency, and the test
-suite can prove a GPS block is gone.
+Deliberately none: no chat assistant, no auto-categorising, no generated copy at
+runtime. The product is a custody system; a wrong guess about whose bag it is is
+worse than no guess.
 
-## Events carry aggregates only
+## Retention constants in one file
 
-`item_reported_found`, `claim_submitted`, `claim_decided`,
-`handover_confirmed` — counts, category, zone, booleans. `src/events.js` throws
-if a property name looks like personal data. Search strings are never stored;
-only the result count and how many filters were applied.
-
-## Retention constants live in one file
-
-`src/retention.js` is imported by the deletion job and by the published page,
-and a test asserts the page prints the same numbers. A retention promise that
-drifts from the cron job is worse than no promise.
+`lib/retention.ts` is imported by the cron route and by the published page, and a
+test asserts the numbers appear on the page. A retention promise that drifts
+from the job is worse than no promise.

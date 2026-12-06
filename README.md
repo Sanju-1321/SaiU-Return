@@ -1,154 +1,147 @@
-# SaiU Return
+# SaiU Return — Sai University lost and found
 
-Lost and found for Sai University. A custody and proof system: it moves a
-physical object from a stranger to its owner without handing it to the wrong
-person.
+A custody and proof system for campus lost property. Students hand in what they
+found, post what they lost, and claim what is theirs with proof. The security
+desk decides claims and confirms handovers. An admin console sees and controls
+everything.
 
-- **Students** sign in with a `@saiuniversity.edu.in` mailbox, hand in what they
-  found, post what they lost, and claim what is theirs with proof.
-- **Security desk staff** review claims against the finder's private answer,
-  issue a one-time handover code, and confirm the handover.
-- **Success is one number:** recovery rate — confirmed handovers ÷ items handed
-  in. The desk screen computes it; nothing on it is a self-report.
+Built with **Next.js 15 (App Router) · TypeScript · Tailwind v4 · shadcn-style
+components · Postgres (Supabase)**, deployable on **Vercel** in about five
+minutes.
+
+![stack](https://img.shields.io/badge/next.js-15-black) ![db](https://img.shields.io/badge/postgres-supabase-3ecf8e) ![host](https://img.shields.io/badge/deploy-vercel-black)
+
+## What it does
+
+| Who | What they get |
+| :--- | :--- |
+| **Students** | Search the board, post a lost report, hand in a found item with a photo and one proof question, claim an item, follow the claim, get a one-time handover code |
+| **Desk staff** | A queue of claims, private detail (the answer the finder gave), approve/reject with a reason, confirm handover by code, recovery metrics |
+| **Admin** | Every item, claim, account, event and audit line; change any status, force any claim decision, re-issue codes, change roles, suspend or delete accounts, run retention by hand |
+
+The one number that matters is the **recovery rate** — confirmed handovers ÷
+items handed in, inside a 60-day window. Nothing counts unless a staff member
+confirmed the handover.
 
 ## Quick start
 
 ```bash
 npm install
-cp .env.example .env      # optional; sensible defaults are built in
-npm run seed              # 21 realistic listings, 5 claims, 2 confirmed handovers
-npm start                 # http://localhost:3000
+cp .env.example .env        # DATABASE_URL optional — see below
+npm run db:migrate          # creates the schema
+npm run db:seed             # 24 realistic listings, 5 claims, 5 accounts
+npm run dev                 # http://localhost:3000
 ```
 
-With no `SMTP_URL` set, sign-in codes print in the terminal — no mail account
-needed. `DEV_OTP=1` also shows the code on the verify screen; it is forced off
-when `NODE_ENV=production`.
+With no `DATABASE_URL`, the app runs on an embedded Postgres (PGlite) in
+`.data/` — same SQL, nothing to install. With `DATABASE_URL` set it uses your
+Supabase Postgres.
 
-Demo accounts created by the seed:
+Sign-in codes print in the terminal, and `DEV_OTP=1` also shows the code on the
+verify screen (demo mode banner). **Unset `DEV_OTP` in production.**
+
+### Demo accounts (from the seed)
 
 | Email | Role |
 | :--- | :--- |
 | `aarav.menon@saiuniversity.edu.in` | student |
 | `priya.rao@saiuniversity.edu.in` | student |
-| `security.desk@saiuniversity.edu.in` | staff (desk screens) |
+| `security.desk@saiuniversity.edu.in` | desk staff |
+| `admin@saiuniversity.edu.in` | admin console |
 
-Any address on an allowed domain can sign in; the code is what proves the
-mailbox.
+Any address on an allowed domain can sign in — the emailed code is what proves
+the mailbox.
 
-## Stack, and why
+## Deploy to Vercel
 
-| Layer | Choice | Reason |
-| :--- | :--- | :--- |
-| Server | Node 20 + Express + EJS | Pages render on the server, so private fields never reach the browser |
-| Database | SQLite through `node-sqlite3-wasm` | Real SQL and a real audit trail with no native build step — installs anywhere, including a laptop with no toolchain |
-| Auth | Email one-time code, domain allowlist | No passwords to leak; only university mailboxes can claim |
-| Photos | Pure-JS metadata stripper | GPS, camera serial and capture time are removed before the bytes are stored |
-| Events | Server-side rows, aggregate only | Recovery rate is computable; no contact details, no search strings |
+Full walkthrough in [DEPLOY.md](DEPLOY.md). The short version:
 
-`better-sqlite3` is the usual pick here but needs a native build; this sandbox
-has no toolchain for it, and a project that will not install is not a project.
-Swapping to Postgres later means changing `src/db.js` only — every query is
-plain SQL.
+1. Create a Supabase project (or use the one already provisioned).
+2. Run `supabase/schema.sql`, then `supabase/seed.sql` in the Supabase SQL editor.
+3. Push this repo to GitHub and import it in Vercel.
+4. Add the environment variables from `.env.example` (`DATABASE_URL` from
+   Supabase → Project Settings → Database → Connection pooling, plus
+   `SESSION_SECRET`, `ALLOWED_EMAIL_DOMAINS`, `ADMIN_EMAILS`, mail settings).
+5. Deploy. Vercel Cron runs `/api/cron/retention` nightly.
 
 ## Routes
 
 | Route | Purpose |
 | :--- | :--- |
-| `/` | Search, two actions, recent items, recovered count |
-| `/browse` | Filters in the URL: `q`, `type`, `category`, `zone`, `from`, `to`, `sort`, `page` |
-| `/items/:ref` | One item, proof question, claim entry |
-| `/report/found` | Finder intake: photo, zone, date, proof question + private answer |
-| `/report/lost` | Owner report: contact stored privately, match alerts as a separate opt-in |
-| `/claims`, `/claims/:ref` | Your claims, timeline, one-time handover code |
-| `/staff/desk`, `/staff/desk/:ref` | Queue, private detail, approve/reject, confirm handover |
-| `/staff/metrics` | Recovery rate, median days, funnel, board health |
-| `/legal/privacy`, `/legal/retention` | Consent notice and the retention table the job enforces |
-| `/healthz` | Liveness plus item count |
+| `/` | Hero, search, the two actions, fresh listings, how it works |
+| `/browse` | Filters in the URL: `q`, `type`, `category`, `zone`, `from`, `to`, `page` |
+| `/items/[ref]` | One item, proof question, claim form |
+| `/report/found`, `/report/lost` | Intake forms with full validation states |
+| `/claims`, `/claims/[ref]` | Your claims, timeline, one-time handover code |
+| `/staff`, `/staff/items/[ref]`, `/staff/metrics` | Desk queue, decision screen, recovery metrics |
+| `/admin` | Everything: overview, items, claims, users, events, audit, maintenance |
+| `/auth/signin`, `/auth/verify` | Email one-time code, university domains only |
+| `/legal/privacy`, `/legal/retention` | Notice and the retention table the cron enforces |
+| `/api/health` | Liveness plus row counts |
+| `/api/cron/retention` | Nightly deletion job, `CRON_SECRET` required |
 
 ## Scripts
 
 | Command | What it does |
 | :--- | :--- |
-| `npm start` | Run the server |
-| `npm run dev` | Same, restarting on file change |
-| `npm test` | 19 tests: privacy guardrails, the full claim flow, photo stripping, validation |
-| `npm run seed` | Fill an empty board (`-- --force` wipes and reseeds) |
-| `npm run retention` | Expire listings, delete old photos, purge expired records — run daily |
-| `npm run promote -- someone@saiuniversity.edu.in` | Make an account desk staff |
+| `npm run dev` | Dev server |
+| `npm run build` | Production build |
+| `npm test` | 29 tests: public projection, photo stripping, validation, retention, import guards, real SQL against the schema |
+| `npm run db:migrate` | Apply `supabase/schema.sql` |
+| `npm run db:seed` | Load `supabase/seed.sql` (idempotent) |
+| `npm run typecheck` | `tsc --noEmit` |
 
-## Configuration
+## Design
 
-Everything is environment variables; see `.env.example`.
-
-| Variable | Default | Notes |
-| :--- | :--- | :--- |
-| `PORT` | `3000` | |
-| `DB_PATH` | `./data/saiu-return.db` | |
-| `UPLOAD_DIR` | `./data/uploads` | Photos are written here after stripping |
-| `ALLOWED_EMAIL_DOMAINS` | `saiuniversity.edu.in` | Comma separated. **Set this to the real student domain before launch** |
-| `STAFF_EMAILS` | — | Accounts that get the staff role on sign-in |
-| `SMTP_URL` | — | Any SMTP relay. Blank = codes print to the console |
-| `DESK_NAME` | `Main Security Desk (Student Union 104)` | Shown on every listing |
-
-## Deploy
-
-```bash
-docker build -t saiu-return .
-docker run -p 3000:3000 -v saiu-data:/app/data \
-  -e NODE_ENV=production -e BASE_URL=https://return.example.edu \
-  -e ALLOWED_EMAIL_DOMAINS=saiuniversity.edu.in \
-  -e STAFF_EMAILS=security.desk@saiuniversity.edu.in \
-  -e SMTP_URL=smtps://user:pass@smtp.provider:465 \
-  saiu-return
-```
-
-Or run it under any Node 20 process manager. Two things matter more than the
-host: the `data/` volume must persist (SQLite file + uploads), and
-`npm run retention` must be in cron.
-
-## What this build deliberately does not do
-
-- **No smart matching yet.** Search is synonym-aware, but there is no scoring
-  engine. Ship browse → claim → handover first; a board that lists and claims
-  well already recovers items.
-- **No automatic answer checking.** Staff compare the claimant's answer with the
-  finder's. An auto-check invites guessing and gives a wrong "approved".
-- **No email/SMS notifications beyond the sign-in code.** The event rows and
-  opt-in flag are in place for them.
-- **No photo upload from the desk screen**, no QR custody tags, no dispute
-  drawer. The audit log records every staff action, which is the hook they need.
+- **Type:** Bricolage Grotesque for headings, Plus Jakarta Sans for text, both
+  self-hosted by `next/font` (no third-party font request at runtime).
+- **Colour:** violet → magenta gradient on a warm off-white canvas, with mint,
+  amber and sky for status. Every text/background pair clears WCAG AA.
+- **Components:** shadcn-style primitives on Radix (`button`, `card`, `input`,
+  `select`, `dialog`, `dropdown-menu`, `tabs`, `badge`, `alert`, `table`,
+  `progress`, `checkbox`, `separator`) — hand-written into `components/ui`, no
+  CLI dependency, no AI/chat widgets anywhere.
+- **Mobile first:** single column, 44 px targets, native selects (they behave on
+  a mid-range Android phone), sticky header, bottom-safe forms.
 
 ## Privacy boundaries worth knowing before you edit
 
-- `src/public-item.js` is the only place a database row becomes something a
-  browser sees. It lists every field by hand and never spreads the row. Add a
-  column and it stays private until you expose it deliberately.
-- `src/private-item.js` must never be required from a public route. A test
-  enforces it.
-- A sensitive item (`sensitive_hidden_photo`) renders no photo anywhere —
-  cards, detail page or share preview.
-- The handover code appears once, on the claimant's own screen. A test asserts
-  it appears exactly once and never on a second view.
-- Search strings are never stored: people type their phone number into search
-  boxes.
+- `lib/public-item.ts` is the only place a row becomes something a browser sees.
+  Fields are listed by hand, never spread; a new column stays private.
+- `lib/private-item.ts` is staff/admin only — a test fails if a public route
+  imports it.
+- A sensitive item renders no photo anywhere; `/api/media/[id]` refuses it at
+  the SQL level, so there is no reachable URL.
+- The handover code is shown once, on the claimant's own screen; a reload masks
+  it.
+- Photos are rebuilt without EXIF/GPS/XMP before they are stored (pure
+  TypeScript, tested on JPEG, PNG and WebP).
+- Search strings are never stored — only the result count.
+- RLS is enabled on every table with **no policies**: the app uses a direct
+  Postgres connection, so Supabase's public REST API can read nothing.
 
-## Tests
+## Repo layout
 
-```bash
-npm test
+```
+app/                 routes, server actions, API handlers
+  actions/           auth, items, claims, staff, admin server actions
+  admin/             the admin console
+  staff/             desk queue, decision screen, metrics
+components/          site chrome, item card, forms, ui primitives
+lib/                 db, auth, public/private projections, validation,
+                     photo sanitiser, metrics, retention, copy
+supabase/            schema.sql + seed.sql (run these in Supabase)
+scripts/             migrate, seed
+tests/               node:test suites
+docs/                decisions, page map, launch plan
 ```
 
-Covers: public projection field-by-field and a scan for forbidden keys;
-sensitive items carrying no photo; quarantined items absent from browse and
-404 on detail; the proof answer absent from every public page; staff routes
-redirecting anonymous visitors and refusing students; the retention page
-matching `src/retention.js`; the import boundary; the handover code shown once;
-the full report → claim → approve → handover flow; domain restriction; future
-dates rejected with the typed values preserved; lost-report contact details
-staying private; OTP single use; JPEG/PNG/WebP metadata stripping.
+## Not built, on purpose
 
-## License
+- No smart match scoring yet — search is synonym-aware, nothing more.
+- No automatic answer checking: a human compares the answers.
+- No match-alert emails (the opt-in flag and events are in place).
+- No QR custody tags, no dispute drawer.
 
-Internal project for Sai University. Confirm with the institution before a
-public launch; the privacy and retention copy is practical guidance, not legal
-advice.
+The privacy and retention copy is practical guidance, not legal advice — have
+the university confirm it before a public launch.

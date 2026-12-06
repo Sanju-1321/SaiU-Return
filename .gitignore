@@ -1,8 +1,10 @@
 node_modules/
-data/*.db
-data/*.db-*
-data/uploads/*
-!data/uploads/.gitkeep
+.next/
+out/
+.data/
 .env
-*.log
-.DS_Store
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+.tests-build/
