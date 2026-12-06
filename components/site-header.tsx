@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { LayoutDashboard, LogOut, PackageSearch, ShieldCheck, Ticket, UserRound } from 'lucide-react';
+import { LayoutDashboard, PackageSearch, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ROLE_LABEL } from '@/lib/copy';
-import { signOutAction } from '@/app/actions/auth';
+import { SignOutItem } from '@/components/sign-out-item';
 import type { SessionUser } from '@/lib/auth';
 
 export function SiteHeader({ user }: { user: SessionUser | null }) {
@@ -92,13 +92,7 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
                     <UserRound className="size-4" /> My account
                   </Link>
                 </DropdownMenuItem>
-                <form action={signOutAction}>
-                  <DropdownMenuItem asChild>
-                    <button type="submit" className="w-full">
-                      <LogOut className="size-4" /> Sign out
-                    </button>
-                  </DropdownMenuItem>
-                </form>
+                <SignOutItem />
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (

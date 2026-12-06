@@ -17,7 +17,7 @@ import { ROLE_LABEL, STATUS_LABEL } from '@/lib/copy';
 import { retention } from '@/lib/retention';
 import {
   adminDecideClaimAction, adminDeleteItemAction, adminDeleteUserAction, adminRunRetentionAction,
-  adminSetItemStatusAction, adminSetRoleAction, adminToggleSensitiveAction, adminToggleSuspendAction,
+  adminMovePhotosToBucketAction, adminSetItemStatusAction, adminSetRoleAction, adminToggleSensitiveAction, adminToggleSuspendAction,
 } from '@/app/actions/admin';
 
 export const dynamic = 'force-dynamic';
@@ -406,6 +406,22 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           </section>
 
           <section className="rounded-2xl border border-line bg-white p-5">
+            <h2 className="text-lg">Photos in the bucket</h2>
+            <p className="mt-1 text-sm text-muted">
+              Demo photos currently live inside Postgres. This copies each one into the private
+              <strong> item-photos</strong> bucket and points the row at it, so the database stays small and new uploads share
+              the same path. Safe to run twice — rows already in the bucket are skipped.
+            </p>
+            <p className="mt-2 text-[12px] text-muted">
+              Requires <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_ROLE_KEY</code>. Currently:{' '}
+              <strong>{process.env.SUPABASE_URL && (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY) ? 'configured' : 'not configured'}</strong>
+            </p>
+            <form action={adminMovePhotosToBucketAction} className="mt-4">
+              <Button type="submit" variant="outline">Move demo photos to the bucket</Button>
+            </form>
+          </section>
+
+          <section className="rounded-2xl border border-white bg-white p-5">
             <h2 className="text-lg">Configuration</h2>
             <dl className="mt-3 space-y-2 text-sm">
               {[

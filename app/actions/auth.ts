@@ -1,6 +1,7 @@
 'use server';
 
 import { cookies } from 'next/headers';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { clientIp, createSession, destroySession, requestOtp, verifyOtp } from '@/lib/auth';
 import { DEV_CODE_COOKIE, safeNext, type FormState } from '@/lib/action-state';
@@ -34,5 +35,8 @@ export async function verifyCodeAction(_prev: FormState, formData: FormData): Pr
 
 export async function signOutAction() {
   await destroySession();
+  // The header renders the signed-in user from the cookie, so refresh the
+  // layout cache before leaving.
+  revalidatePath('/', 'layout');
   redirect('/');
 }

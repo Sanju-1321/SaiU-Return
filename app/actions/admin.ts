@@ -8,6 +8,8 @@ import { audit } from '@/lib/audit';
 import { randomCode } from '@/lib/codes';
 import { EVENTS, emit } from '@/lib/events';
 import { retention } from '@/lib/retention';
+import { objectPath, storageConfigured, uploadPhoto } from '@/lib/storage';
+import { absolute } from '@/lib/site';
 
 const back = (tab: string, note?: string) => `/admin?tab=${tab}${note ? `&note=${note}` : ''}`;
 
@@ -236,4 +238,54 @@ export async function adminToggleSensitiveAction(formData: FormData) {
   });
   revalidateAll();
   redirect(back('items', next ? 'photo_hidden' : 'photo_visible'));
+}
+
+/**
+ * Move the demo photos out of Postgres and into the Supabase Storage bucket.
+ *
+ * The seed images are served from the deployment's own /seed-photos/*, so this
+ * works with nothing but the app's own environment — no local tooling, no
+ * copying files around. Idempotent: rows already in the bucket are skipped.
+ */
+export async function adminMovePhotosToBucketAction() {
+  const user = await requireAdmin();
+  if (!storageConfigured()) redirect(back('maintenance', 'storage_not_configured'));
+
+  const rows = await q<{ id: string; file_name: string; ref_code: string }>(
+    `select p.id, p.file_name, i.ref_code
+       from item_photos p join items i on i.id = p.item_id
+      where p.storage_path is null`,
+  );
+
+  let moved = 0;
+  let failed = 0;
+  for (const row of rows) {
+    // lf-0001-1.jpg -> the seed file is /seed-photos/lf-0001.jpg
+    const slug = row.file_name.replace(/-\d+\.[a-z]+$/i, '');
+    const res = await fetch(absolute(`/seed-photos/${slug}.jpg`), { cache: 'no-store' }).catch(() => null);
+    if (!res || !res.ok) {
+      failed += 1;
+      continue;
+    }
+    try {
+      const buffer = Buffer.from(await res.arrayBuffer());
+      const path = objectPath(row.ref_code, row.file_name);
+      await uploadPhoto(path, buffer, 'image/jpeg');
+      await q('update item_photos set storage_path = $1, data = null where id = $2', [path, row.id]);
+      moved += 1;
+    } catch (error) {
+      console.error('[admin] bucket move failed:', (error as Error).message);
+      failed += 1;
+    }
+  }
+
+  await audit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: 'admin_photos_to_bucket',
+    target: 'item-photos',
+    detail: `moved ${moved}, failed ${failed}`,
+  });
+  revalidatePath('/admin');
+  redirect(back('maintenance', `photos_moved_${moved}_failed_${failed}`));
 }

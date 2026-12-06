@@ -1,0 +1,753 @@
+{
+  "info": {
+    "name": "SaiU Return \u2014 public & guard checks",
+    "description": "Everything SaiU Return exposes over plain HTTP: health, pages, media, route guards, the cron endpoint and the security headers.\n\nSign-in, reporting and claiming are Next.js server actions, not REST endpoints: they are POSTed as an encoded action id, so Postman cannot drive them. Use the browser walkthrough for those \u2014 see postman/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://saiureturn.vercel.app"
+    },
+    {
+      "key": "itemRef",
+      "value": "LF-2026-0102"
+    },
+    {
+      "key": "mediaId",
+      "value": "65e34ca8-f73f-4ed3-9da6-002baa2791bf"
+    },
+    {
+      "key": "cronSecret",
+      "value": ""
+    },
+    {
+      "key": "expectConfigured",
+      "value": "true"
+    }
+  ],
+  "protocolProfileBehavior": {
+    "followRedirects": false
+  },
+  "item": [
+    {
+      "name": "1 \u00b7 Health & configuration",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            },
+            "description": "The one endpoint that tells you whether the deployment is configured: database, mail provider, and a list of problems."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('row counts are numbers', () => {",
+                  "  pm.expect(b.items).to.be.a('number');",
+                  "  pm.expect(b.claims).to.be.a('number');",
+                  "  pm.expect(b.users).to.be.a('number');",
+                  "});",
+                  "pm.test('database is postgres or the local embedded one', () => pm.expect(['postgres','pglite']).to.include(b.database));",
+                  "pm.test('problems is a list', () => pm.expect(b.problems).to.be.an('array'));",
+                  "pm.test('no internals leak', () => {",
+                  "  pm.expect(pm.response.text()).to.not.match(/password|postgres:\\/\\/|service_role|apikey/i);",
+                  "});",
+                  "// A local build has no DATABASE_URL or mail provider; on a deployment these must be empty.",
+                  "const strict = pm.variables.get('expectConfigured') !== 'false';",
+                  "if (strict) {",
+                  "  pm.test('no configuration problems', () => pm.expect(b.problems, JSON.stringify(b.problems)).to.have.lengthOf(0));",
+                  "  pm.test('mail provider configured', () => pm.expect(b.mail).to.be.oneOf(['brevo','smtp']));",
+                  "  pm.test('database is postgres', () => pm.expect(b.database).to.eql('postgres'));",
+                  "} else {",
+                  "  console.log('expectConfigured=false \u2014 skipping deployment-only assertions. problems:', JSON.stringify(b.problems));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 \u00b7 Public pages",
+      "item": [
+        {
+          "name": "Home",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": []
+            },
+            "description": "Renders the board and carries the security headers."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('renders the product', () => pm.expect(pm.response.text()).to.include('SaiU'));",
+                  "pm.test('has a Content-Security-Policy', () => pm.response.to.have.header('content-security-policy'));",
+                  "pm.test('CSP blocks framing', () => pm.expect(pm.response.headers.get('content-security-policy')).to.include(\"frame-ancestors 'none'\"));",
+                  "pm.test('has HSTS', () => pm.response.to.have.header('strict-transport-security'));",
+                  "pm.test('X-Frame-Options DENY', () => pm.expect(pm.response.headers.get('x-frame-options')).to.eql('DENY'));",
+                  "pm.test('nosniff', () => pm.expect(pm.response.headers.get('x-content-type-options')).to.eql('nosniff'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "Browse",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/browse",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "browse"
+              ]
+            },
+            "description": "The public listing page."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('renders the board', () => pm.expect(pm.response.text()).to.include('board'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "Retention page matches the job",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/legal/retention",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal",
+                "retention"
+              ]
+            },
+            "description": "These numbers come from the same constants the cron enforces."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.text();",
+                  "pm.test('lists the listing window', () => pm.expect(t).to.include('60 days'));",
+                  "pm.test('lists the photo window', () => pm.expect(t).to.include('30 days'));",
+                  "pm.test('lists the unclaimed window', () => pm.expect(t).to.include('90 days'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "Privacy notice",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/legal/privacy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal",
+                "privacy"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('has the no-payment line', () => pm.expect(pm.response.text()).to.include('Never pay'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "An item that exists",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/items/{{itemRef}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "items",
+                "{{itemRef}}"
+              ]
+            },
+            "description": "Set itemRef to a reference from /browse. A 404 is a valid answer for a collected item."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('renders or is gone', () => pm.expect([200, 404]).to.include(pm.response.code));",
+                  "pm.test('never leaks the proof answer', () => {",
+                  "  if (pm.response.code === 200) {",
+                  "    pm.expect(pm.response.text()).to.not.match(/verification_answer|reporter_contact/i);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "An item that cannot exist",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/items/LF-0000-0000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "items",
+                "LF-0000-0000"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "robots.txt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/robots.txt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "robots.txt"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.text();",
+                  "pm.test('keeps staff out', () => pm.expect(t).to.include('/staff'));",
+                  "pm.test('keeps admin out', () => pm.expect(t).to.include('/admin'));",
+                  "pm.test('keeps claims out', () => pm.expect(t).to.include('/claims'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 \u00b7 Photos",
+      "item": [
+        {
+          "name": "A listing photo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/media/{{mediaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "media",
+                "{{mediaId}}"
+              ]
+            },
+            "description": "Streamed through the app, not from a public bucket. Set mediaId from an item page's img src."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('is an image', () => pm.expect(pm.response.headers.get('content-type')).to.match(/^image\\//));",
+                  "pm.test('is not cacheable for a week', () => {",
+                  "  const cc = pm.response.headers.get('cache-control') || '';",
+                  "  pm.expect(cc).to.include('max-age=300');",
+                  "  pm.expect(cc).to.not.include('immutable');",
+                  "});",
+                  "pm.test('nosniff', () => pm.expect(pm.response.headers.get('x-content-type-options')).to.eql('nosniff'));",
+                  "pm.test('has bytes', () => pm.expect(pm.response.responseSize).to.be.above(1000));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "A photo id that is not a uuid",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/media/not-a-uuid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "media",
+                "not-a-uuid"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 \u00b7 Guards (must not render)",
+      "item": [
+        {
+          "name": "Desk queue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/staff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "staff"
+              ]
+            },
+            "description": "Anonymous visitors are redirected, not shown a shell."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('redirects anonymous visitors', () => pm.expect([302, 307]).to.include(pm.response.code));",
+                  "const loc = pm.response.headers.get('location') || '';",
+                  "pm.test('to the sign-in screen', () => pm.expect(loc).to.include('/auth/signin'));",
+                  "pm.test('keeps the destination', () => pm.expect(loc).to.include('next='));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Admin console",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('redirects anonymous visitors', () => pm.expect([302, 307]).to.include(pm.response.code));",
+                  "const loc = pm.response.headers.get('location') || '';",
+                  "pm.test('to the sign-in screen', () => pm.expect(loc).to.include('/auth/signin'));",
+                  "pm.test('keeps the destination', () => pm.expect(loc).to.include('next='));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Claims",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/claims",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "claims"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('redirects anonymous visitors', () => pm.expect([302, 307]).to.include(pm.response.code));",
+                  "const loc = pm.response.headers.get('location') || '';",
+                  "pm.test('to the sign-in screen', () => pm.expect(loc).to.include('/auth/signin'));",
+                  "pm.test('keeps the destination', () => pm.expect(loc).to.include('next='));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Report a found item",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/report/found",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "report",
+                "found"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('redirects anonymous visitors', () => pm.expect([302, 307]).to.include(pm.response.code));",
+                  "const loc = pm.response.headers.get('location') || '';",
+                  "pm.test('to the sign-in screen', () => pm.expect(loc).to.include('/auth/signin'));",
+                  "pm.test('keeps the destination', () => pm.expect(loc).to.include('next='));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 \u00b7 Cron",
+      "item": [
+        {
+          "name": "Retention without a secret",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/retention",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "retention"
+              ]
+            },
+            "description": "A public URL must never be able to purge the board."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refuses anonymous calls', () => pm.expect([401, 503]).to.include(pm.response.code));",
+                  "pm.test('does not run', () => pm.expect(pm.response.text()).to.not.include('expired'));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "Retention with a wrong secret",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not-the-secret"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/retention",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "retention"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refuses the wrong bearer', () => pm.expect([401, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "Retention with the real secret",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cronSecret}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/retention",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "retention"
+              ]
+            },
+            "description": "Runs the nightly deletion job. Safe: idempotent."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('cronSecret')) {",
+                  "  pm.test('skipped: set the cronSecret variable to run this', () => pm.expect(true).to.be.true);",
+                  "} else {",
+                  "  pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "  const b = pm.response.json();",
+                  "  pm.test('reports what it did', () => pm.expect(b).to.have.property('expired'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 \u00b7 Sign-in surface",
+      "item": [
+        {
+          "name": "Sign-in page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/signin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "signin"
+              ]
+            },
+            "description": "The form itself. Submitting it is a server action \u2014 see the README."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.text();",
+                  "pm.test('names the allowed domains', () => pm.expect(t).to.match(/saiuniversity\\.edu\\.in/));",
+                  "pm.test('offers the email flow, not a password', () => {",
+                  "  pm.expect(t).to.include('code');",
+                  "  pm.expect(t).to.not.match(/type=\"password\"/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": true
+          }
+        },
+        {
+          "name": "Verify page without an email",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "verify"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('bounces back to sign-in', () => pm.expect([302, 307]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    }
+  ]
+}
