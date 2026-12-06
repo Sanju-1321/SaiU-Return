@@ -6,6 +6,7 @@ import { currentUser } from '@/lib/auth';
 import { one, q } from '@/lib/db';
 import { validateClaim } from '@/lib/validate';
 import { EVENTS, emit } from '@/lib/events';
+import { notifyClaimReceived } from '@/lib/notify';
 import type { FormState } from '@/lib/action-state';
 
 export type RevealState = { code?: string; error?: string };
@@ -15,8 +16,8 @@ export async function submitClaimAction(_prev: FormState, formData: FormData): P
   const user = await currentUser();
   if (!user) redirect(`/auth/signin?next=${encodeURIComponent(`/items/${ref}`)}`);
 
-  const item = await one<{ id: string; status: string; type: string; reporter_id: string | null }>(
-    'select id, status, type, reporter_id from items where ref_code = $1',
+  const item = await one<{ id: string; status: string; type: string; reporter_id: string | null; title: string }>(
+    'select id, status, type, reporter_id, title from items where ref_code = $1',
     [ref],
   );
   if (!item) return { error: 'That listing no longer exists.' };
@@ -65,6 +66,8 @@ export async function submitClaimAction(_prev: FormState, formData: FormData): P
       props: { hasExtraProof: Boolean(values.extra_proof) },
     });
   }
+
+  await notifyClaimReceived(user.email, claim?.ref_code ?? '', item.title ?? '', ref).catch(() => undefined);
 
   revalidatePath(`/items/${ref}`);
   revalidatePath('/claims');

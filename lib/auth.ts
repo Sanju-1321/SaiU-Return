@@ -3,7 +3,8 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { one, q } from './db';
 import { retention } from './retention';
-import { sendMail, signInMessage } from './mail';
+import { sendMail } from './mail';
+import { signInCodeEmail } from './email/templates';
 import {
   defaultDomains,
   describeDomains,
@@ -185,7 +186,7 @@ export async function requestOtp(emailInput: string, ip: string) {
 
   let delivered: { delivered: boolean; transport: string };
   try {
-    delivered = await sendMail({ to: email, ...signInMessage(code, retention.otpMinutes) });
+    delivered = await sendMail({ to: email, ...signInCodeEmail(code, retention.otpMinutes) });
   } catch (error) {
     // Roll the row back so a mail outage does not burn the hourly quota.
     await q('delete from otp_codes where email = $1 and consumed_at is null', [email]).catch(() => undefined);

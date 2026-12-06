@@ -1,58 +1,92 @@
+import type { Email } from './email/templates';
 
-type Message = { to: string; subject: string; text: string };
+export type Transport = 'brevo' | 'smtp' | 'console' | 'none';
+
+/** Which provider will actually deliver, in the order the code tries them. */
+export function mailTransport(): Transport {
+  if (process.env.BREVO_API_KEY) return 'brevo';
+  if (process.env.SMTP_HOST) return 'smtp';
+  return 'console';
+}
+
+function parseFrom(raw: string): { name: string; email: string } {
+  const value = (raw || '').trim();
+  const match = /^(.*)<([^>]+)>\s*$/.exec(value);
+  if (match) {
+    const name = match[1].trim().replace(/^["']|["']$/g, '') || 'SaiU Return';
+    return { name, email: match[2].trim() };
+  }
+  return { name: 'SaiU Return', email: value || 'no-reply@saiuniversity.edu.in' };
+}
 
 /**
- * One relay for all outbound mail. Resend if configured, otherwise SMTP,
- * otherwise the server log — so a laptop with no mail account still works.
+ * One send path for every message.
+ *
+ * Brevo first: it is a plain HTTPS POST, which is what a serverless function
+ * wants. SMTP stays as an option (Brevo's own relay works there too), and the
+ * console is a local convenience only — on a deployment it is an error, because
+ * a code that never arrives looks exactly like a code that was never sent.
  */
-export async function sendMail(message: Message): Promise<{ delivered: boolean; transport: string }> {
-  const from = process.env.MAIL_FROM || 'SaiU Return <no-reply@saiuniversity.edu.in>';
+export async function sendMail(message: { to: string } & Email): Promise<{ delivered: boolean; transport: Transport }> {
+  const from = parseFrom(process.env.MAIL_FROM || 'SaiU Return <no-reply@saiuniversity.edu.in>');
+  const transport = mailTransport();
 
-  if (process.env.RESEND_API_KEY) {
-    const res = await fetch('https://api.resend.com/emails', {
+  if (transport === 'brevo') {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(12_000),
       headers: {
-        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
+        'api-key': process.env.BREVO_API_KEY as string,
+        'content-type': 'application/json',
+        accept: 'application/json',
       },
-      body: JSON.stringify({ from, to: [message.to], subject: message.subject, text: message.text }),
+      body: JSON.stringify({
+        sender: from,
+        to: [{ email: message.to }],
+        subject: message.subject,
+        htmlContent: message.html,
+        textContent: message.text,
+        // Transactional only: no marketing list, no unsubscribe required.
+        tags: ['saiu-return'],
+      }),
     });
-    if (!res.ok) throw new Error(`Resend refused the message: ${res.status} ${await res.text()}`);
-    return { delivered: true, transport: 'resend' };
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Brevo refused the message (${res.status}): ${body.slice(0, 300)}`);
+    }
+    return { delivered: true, transport };
   }
 
-  if (process.env.SMTP_HOST) {
+  if (transport === 'smtp') {
     const nodemailer = await import('nodemailer');
-    const transport = nodemailer.createTransport({
+    const port = Number(process.env.SMTP_PORT ?? 587);
+    const mailer = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT ?? 587),
-      secure: Number(process.env.SMTP_PORT ?? 587) === 465,
+      port,
+      secure: port === 465,
       auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+      connectionTimeout: 12_000,
+      greetingTimeout: 12_000,
+      socketTimeout: 15_000,
     });
-    await transport.sendMail({ from, to: message.to, subject: message.subject, text: message.text });
-    return { delivered: true, transport: 'smtp' };
+    await mailer.sendMail({
+      from: `${from.name} <${from.email}>`,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    });
+    return { delivered: true, transport };
   }
 
-  // No transport on a real deployment means nobody can sign in, so fail loudly
-  // rather than pretend the mail went out. DEV_OTP=1 is the documented local
-  // opt-in (a production build on a laptop) and keeps console delivery working.
+  // No provider. DEV_OTP=1 is the documented local opt-in; anything else is a
+  // misconfiguration and must fail loudly.
   if (process.env.NODE_ENV === 'production' && process.env.DEV_OTP !== '1') {
     throw new Error(
-      'No mail transport configured. Set RESEND_API_KEY (or SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS) ' +
+      'No mail provider configured. Set BREVO_API_KEY (or SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS) ' +
         'in Vercel → Settings → Environment Variables, then redeploy.',
     );
   }
   console.log(`\n[mail:console] to=${message.to}\n  ${message.subject}\n  ${message.text.replace(/\n/g, '\n  ')}\n`);
-  return { delivered: false, transport: 'console' };
-}
-
-export function signInMessage(code: string, minutes: number): Omit<Message, 'to'> {
-  return {
-    subject: `${code} is your SaiU Return code`,
-    text:
-      `Your SaiU Return sign-in code is ${code}.\n\n` +
-      `It works once and expires in ${minutes} minutes. If you did not ask to sign in, ignore this message — ` +
-      'nobody can use the code without it reaching this mailbox.',
-  };
+  return { delivered: false, transport };
 }

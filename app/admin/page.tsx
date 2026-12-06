@@ -412,7 +412,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 ['Allowed domains', (process.env.ALLOWED_EMAIL_DOMAINS || 'saiuniversity.edu.in')],
                 ['Staff emails', process.env.STAFF_EMAILS || '—'],
                 ['Admin emails', process.env.ADMIN_EMAILS || '—'],
-                ['Mail transport', process.env.RESEND_API_KEY ? 'Resend' : process.env.SMTP_HOST ? 'SMTP' : 'console (dev only)'],
+                ['Mail transport', process.env.BREVO_API_KEY ? 'Brevo (HTTPS API)' : process.env.SMTP_HOST ? 'SMTP relay' : 'console (local only)'],
                 ['Database', process.env.DATABASE_URL ? 'Postgres (pooled)' : 'embedded PGlite'],
                 ['Desk name', process.env.DESK_NAME || 'Main Security Desk (Student Union 104)'],
               ].map(([label, value]) => (

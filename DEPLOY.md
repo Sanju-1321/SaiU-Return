@@ -41,7 +41,8 @@ In Vercel → your project → **Settings → Environment Variables**, add:
 | `STAFF_EMAILS` | desk account(s), comma separated |
 | `ADMIN_EMAILS` | your own email — this is the admin console |
 | `MAIL_FROM` | `SaiU Return <no-reply@saiuniversity.edu.in>` |
-| `RESEND_API_KEY` **or** `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS` | so sign-in codes actually arrive |
+| `BREVO_API_KEY` | Brevo → SMTP & API → API Keys → **Transactional email** key (`xkeysib-…`) |
+| `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS` | optional alternative to Brevo's HTTPS API |
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` (Project Settings → API) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API → `service_role` — server only, never in a `NEXT_PUBLIC_` variable |
 | `NEXT_PUBLIC_SITE_URL` | `https://<your-domain>` |
@@ -73,10 +74,17 @@ SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run db:photos
 
 Sign-in is an emailed six-digit code, so mail must work.
 
-- **Resend** (easiest): create an API key, verify your domain, set
-  `RESEND_API_KEY`. Free tier covers a campus easily.
-- **SMTP**: any relay — Google Workspace, Zoho, SES, Postmark. Set the four
-  `SMTP_*` variables.
+- **Brevo** (default): create a *Transactional email* API key, then verify
+  **both** the sender address and the domain under Senders & Domains. Set
+  `BREVO_API_KEY` and make `MAIL_FROM` use that address.
+- **SMTP**: any relay, including Brevo's own `smtp-relay.brevo.com:587` with
+  your SMTP login. Set the four `SMTP_*` variables.
+
+All transactional mail is our own HTML, defined in `lib/email/templates.ts`:
+the sign-in code, claim received, claim approved, claim not approved, handover
+confirmed and a thank-you to the finder. Every link is absolute, built from
+`NEXT_PUBLIC_SITE_URL`, so a tap lands on the right page and bounces through
+sign-in when it has to.
 
 Until one of these is set, codes only print in the Vercel function log, which
 means students cannot sign in. Test one code to a real inbox before launch.
@@ -112,7 +120,7 @@ means students cannot sign in. Test one code to a real inbox before launch.
 | :--- | :--- | :--- |
 | `password authentication failed` | pooler string copied with the wrong password | reset the DB password in Supabase and re-copy |
 | `too many connections` | direct 5432 string in a serverless app | use the pooler (6543) |
-| Sign-in says "could not send" | no mail transport configured | set `RESEND_API_KEY` or `SMTP_*` |
+| Sign-in says "could not send" | no mail provider configured, or Brevo rejected the sender | set `BREVO_API_KEY` and verify the sender address in Brevo |
 | Admin console redirects home | your email is not in `ADMIN_EMAILS`, or you signed in before adding it | add the variable, redeploy, sign out and back in |
 | Photos 404 | item is `sensitive_hidden_photo`, or the photo was purged after recovery | expected behaviour |
 | Cron returns 503 | `CRON_SECRET` not set | add it and redeploy |

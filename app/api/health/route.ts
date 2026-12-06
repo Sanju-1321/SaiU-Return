@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     const problems: string[] = [];
     if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) problems.push('SESSION_SECRET missing or short');
     if (!process.env.DATABASE_URL) problems.push('DATABASE_URL missing');
-    if (!process.env.RESEND_API_KEY && !process.env.SMTP_HOST) problems.push('no mail transport');
+    if (!process.env.BREVO_API_KEY && !process.env.SMTP_HOST) problems.push('no mail provider (BREVO_API_KEY or SMTP_*)');
     if (process.env.DEV_OTP === '1' && process.env.NODE_ENV === 'production') problems.push('DEV_OTP set in production');
     if (!process.env.ALLOWED_EMAIL_DOMAINS) problems.push('ALLOWED_EMAIL_DOMAINS missing');
 
@@ -31,6 +31,7 @@ export async function GET(request: Request) {
       users: Number(row?.users ?? 0),
       database: process.env.DATABASE_URL ? 'postgres' : 'pglite',
       build: process.env.NEXT_PUBLIC_BUILD_STAMP || 'v2.1.0',
+      mail: process.env.BREVO_API_KEY ? 'brevo' : process.env.SMTP_HOST ? 'smtp' : 'none',
       problems,
     });
   } catch (error) {
