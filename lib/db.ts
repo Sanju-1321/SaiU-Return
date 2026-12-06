@@ -9,10 +9,53 @@ declare global {
   var __saiuDb: Promise<Db> | undefined;
 }
 
+/**
+ * A connection string is easy to paste wrong, and the driver only says
+ * "Invalid URL". Name the actual mistake instead.
+ */
+export function describeUrlProblem(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return 'it is empty.';
+  if (/^["'`]|["'`]$/.test(value)) return 'it starts or ends with a quote. Paste the value without quotes.';
+  if (/\s/.test(value)) return 'it contains a space or a line break. Paste it as one line.';
+  if (!/^postgres(ql)?:\/\//i.test(value)) return 'it must start with postgresql://';
+  if (/\[/.test(value) || /\]/.test(value)) {
+    return 'the placeholder is still in it — replace [YOUR-DATABASE-PASSWORD] with your real password.';
+  }
+  if (/%/.test(value) && /%(?![0-9A-Fa-f]{2})/.test(value)) {
+    return 'it contains a % that is not valid percent-encoding (use %25 for a literal %).';
+  }
+
+  const rest = value.replace(/^postgres(ql)?:\/\//i, '');
+  const ats = (rest.match(/@/g) ?? []).length;
+  if (ats === 0) return 'there is no @ between the password and the host.';
+  if (ats > 1) return 'the password contains a raw @ — encode it as %40.';
+
+  if (rest.includes('#')) return 'the password contains a raw # — encode it as %23.';
+  if ((rest.match(/\?/g) ?? []).length > 1) return 'the password contains a raw ? — encode it as %3F.';
+
+  try {
+    const parsed = new URL(value);
+    if (!parsed.hostname) return 'the host part is empty.';
+    if (!parsed.password) return 'the password part is empty.';
+    if (!parsed.username) return 'the username part is empty (it should be postgres.<project-ref>).';
+  } catch {
+    return 'it is not a valid URL — copy it again from Supabase → Connect → Transaction pooler.';
+  }
+  return null;
+}
+
 async function createDb(): Promise<Db> {
   const url = process.env.DATABASE_URL;
 
   if (url) {
+    const problem = describeUrlProblem(url);
+    if (problem) {
+      throw new Error(
+        `DATABASE_URL is malformed: ${problem} Fix it in Vercel → Settings → Environment Variables ` +
+          '(Production), then redeploy.',
+      );
+    }
     const { Pool } = await import('pg');
     const needsSsl = /sslmode=require|supabase/.test(url);
     const pool = new Pool({
